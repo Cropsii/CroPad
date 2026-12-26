@@ -19,20 +19,21 @@ static void icon_path(int x,int y,int scale,u32 color,const u8 *p,int n) {
     for (int j=2;j<n;j+=2)
         stroke(x+scale*p[j-2],y+scale*p[j-1],scale*(p[j]-p[j-2]),scale*(p[j+1]-p[j-1]),scale-1,color);
 }
-static void draw_icon(int x,int y,int icon,u32 c,u32 bg,int s) {
-    x-=6*s;y-=6*s;
-#define P(...) icon_path(x,y,s,c,(const u8[]){__VA_ARGS__},sizeof((u8[]){__VA_ARGS__}));
-#define F(...) icon_path(x,y,s,bg,(const u8[]){__VA_ARGS__},sizeof((u8[]){__VA_ARGS__}));
-#define R(a,b,d,e) rect(x+s*(a)-1,y+s*(b)-1,s*((d)-(a)+1),s*((e)-(b)+1),c);
-#define H(a,b,d,e) rect(x+s*(a)-1,y+s*(b)-1,s*((d)-(a)+1),s*((e)-(b)+1),bg);
-#define D(a,b,r) dot(x+s*(a),y+s*(b),s*(r),c);
-#define E(a,b,r) dot(x+s*(a),y+s*(b),s*(r),bg);
-#define O(a,b,r) D(a,b,r) dot(x+s*(a),y+s*(b),s*((r)-1),bg);
+// Keep artwork in read-only byte arrays instead of expanding a drawing
+// routine for every icon in both Vita executables. Each path stores its length.
+enum { ART_END, ART_PATH, ART_ERASE, ART_RECT, ART_HOLE, ART_DOT, ART_CUT, ART_RING };
+#define P(...) ART_PATH,sizeof((u8[]){__VA_ARGS__}),__VA_ARGS__,
+#define F(...) ART_ERASE,sizeof((u8[]){__VA_ARGS__}),__VA_ARGS__,
+#define R(a,b,d,e) ART_RECT,a,b,d,e,
+#define H(a,b,d,e) ART_HOLE,a,b,d,e,
+#define D(a,b,r) ART_DOT,a,b,r,
+#define E(a,b,r) ART_CUT,a,b,r,
+#define O(a,b,r) ART_RING,a,b,r,
 #define B(a,b,d,e) P(a,b,d,b,d,e,a,e,a,b)
-#define ICON(id,en,ru,...) case id: __VA_ARGS__ break;
-    switch (icon) {
+#define ICON(id,en,ru,...) [id]=(const u8[]){__VA_ARGS__ ART_END},
+static const u8 *const icon_art[ICON_COUNT]={
 #include "icons.inc"
-    }
+};
 #undef ICON
 #undef B
 #undef O
@@ -42,6 +43,27 @@ static void draw_icon(int x,int y,int icon,u32 c,u32 bg,int s) {
 #undef R
 #undef F
 #undef P
+
+static void draw_icon(int x,int y,int icon,u32 c,u32 bg,int s) {
+    if (icon<=ICON_NONE || icon>=ICON_COUNT) return;
+    x-=6*s;y-=6*s;
+    const u8 *p=icon_art[icon];
+    while (*p!=ART_END) {
+        int op=*p++;
+        if (op==ART_PATH || op==ART_ERASE) {
+            int n=*p++;
+            icon_path(x,y,s,op==ART_PATH ? c : bg,p,n);
+            p+=n;
+        } else if (op==ART_RECT || op==ART_HOLE) {
+            rect(x+s*p[0]-1,y+s*p[1]-1,s*(p[2]-p[0]+1),s*(p[3]-p[1]+1),op==ART_RECT ? c : bg);
+            p+=4;
+        } else {
+            int cx=x+s*p[0],cy=y+s*p[1],radius=s*p[2];
+            dot(cx,cy,radius,op==ART_CUT ? bg : c);
+            if (op==ART_RING) dot(cx,cy,radius-s,bg);
+            p+=3;
+        }
+    }
 }
 static void hint_icon(int x,int y,int icon,u32 c,u32 bg) {
     draw_icon(x,y,icon,c,bg,2);
