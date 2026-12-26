@@ -18,7 +18,7 @@ Use your **PS Vita as a Bluetooth gamepad for Windows**. CroPad uses the Vita's 
 
 - Standard Bluetooth HID or an experimental DualShock 4 profile with motion, touchpad input and lightbar color display.
 - Per-game L/R layouts and four touch zones. Assign each zone to the front, rear, both or neither.
-- [Six sets of game labels](#game-labels) with custom text and icons, introduced in [v1.6.0](docs/releases/v1.6.0.md).
+- [Six sets of game labels](#game-labels) with custom text and [144 icons](docs/images/library.png).
 - Reconnect to a saved PC with START. Open settings during play without disconnecting.
 - English and Russian menus, a screen timer and selectable polling targets of 125, 250 or 500 Hz.
 
@@ -41,10 +41,18 @@ Choose the game manually. Typing a caption leaves the mapping unchanged. To edit
 | L / R | Cycle through six games and Off. Turning labels off keeps your edits. |
 | △ | Change the L/R layout for the current slot. |
 | Up / Down | Select the name, a touch zone or a physical shoulder. |
-| Left / Right | Choose one of eight icons or leave the icon blank. |
+| Left / Right | Open the icon grid for the selected button. |
 | × | Edit the selected name or label. |
 | □ | Clear the selected button's text and icon. |
 | ○ | Return to settings. |
+
+### 144 icons
+
+Press **○** in settings and select a game with **L / R**. Tap the icon column next to a button, or highlight the button and press **Left / Right**. Inside the grid, **L / R** switch between Shooting, Melee, Abilities, Movement, Inventory and Commands.
+
+Tap an icon to apply it or preview with the D-pad and confirm with **×**. **○** cancels. **□** inside the grid removes only the icon and keeps the text. [See the full collection](docs/images/library.png).
+
+![Choosing a rifle icon for the right trigger with the Vita diagram visible](docs/images/icons.png)
 
 **Typing.** CroPad has its own on-screen keyboard. Tap letters or use the D-pad and **×**. **L** changes case, **R** switches between English and Russian, and **□** deletes one character. Press **START** to accept up to 12 characters or **○** to cancel. You can use text, an icon or both.
 
@@ -122,7 +130,7 @@ CroPad saves changes when you connect, disconnect or exit normally. After editin
 | `CroPad.cfg` | Controls, language, display and controller profile |
 | `CroPad.labels` | Six games, their labels and icons, the active slot and L/R layouts |
 | `CroPad.host` | **Keep private.** Contains your PC's Bluetooth address. |
-| `CroPad-1.7.0.log` | Diagnostics. The fallback folder is `uma0:data/`. |
+| `CroPad-1.8.0.log` | Diagnostics. The fallback folder is `uma0:data/`. |
 
 When reporting a problem, include your firmware, profile and steps to reproduce it. Remove personal information from any logs you share.
 

@@ -92,6 +92,7 @@ static int sceCtrlPeekBufferPositive(int port,SceCtrlData *c,int n){
     case 37:case 49:c->buttons=SCE_CTRL_START;break;
     case 40:c->buttons=SCE_CTRL_SQUARE;break;
     case 42:c->buttons=SCE_CTRL_RIGHT;break;
+    case 43:c->buttons=SCE_CTRL_CROSS;break; // Choose an icon without leaking the press.
     case 44:c->buttons=SCE_CTRL_TRIANGLE;break;
     case 86:c->buttons=SCE_CTRL_LTRIGGER|SCE_CTRL_RTRIGGER;break;
     case 87:assert(ds_wire[9]==12 && ds_wire[11]==255 && ds_wire[12]==255);break;

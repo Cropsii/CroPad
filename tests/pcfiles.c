@@ -51,6 +51,7 @@ static void test_label_store(void) {
     assert(store_labels(&a));
     b=a;
     b.slot=2;
+    b.games[1].icon[LABEL_R2]=ICON_COUNT-1;
     for (fail=1;fail<=2;fail++) {
         assert(!store_labels(&b));
         LabelBank saved;

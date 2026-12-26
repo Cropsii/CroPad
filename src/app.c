@@ -242,6 +242,23 @@ static bool store_settings(Prefs p, const LabelBank *bank, bool dirty) {
 // Returns true only for a committed change. The draft stays out of the saved bank.
 static bool edit_labels(LabelView *v, LabelBank *bank, bool ru, u32 pressed, bool done, int tapped) {
     int i=label_index(v->row-1,v->swaps);
+    if (v->picking) {
+        if (pressed&SCE_CTRL_CIRCLE) { v->picking=false; return false; }
+        int page=v->cursor/ICON_PAGE,x=v->cursor%ICON_COLS,y=v->cursor%ICON_PAGE/ICON_COLS;
+        if (pressed&SCE_CTRL_LTRIGGER) page=(page+ICON_PAGES-1)%ICON_PAGES;
+        if (pressed&SCE_CTRL_RTRIGGER) page=(page+1)%ICON_PAGES;
+        if (pressed&SCE_CTRL_LEFT) x=(x+ICON_COLS-1)%ICON_COLS;
+        if (pressed&SCE_CTRL_RIGHT) x=(x+1)%ICON_COLS;
+        if (pressed&SCE_CTRL_UP) y=(y+ICON_ROWS-1)%ICON_ROWS;
+        if (pressed&SCE_CTRL_DOWN) y=(y+1)%ICON_ROWS;
+        bool tap=tapped>=0 && tapped<ICON_PAGE;
+        v->cursor=page*ICON_PAGE+(tap ? tapped : y*ICON_COLS+x);
+        if (!tap && !done && !(pressed&(SCE_CTRL_CROSS|SCE_CTRL_SQUARE))) return false;
+        v->picking=false;
+        v->game.icon[i]=(pressed&SCE_CTRL_SQUARE) ? ICON_NONE : icon_grid[v->cursor].id;
+        bank->games[v->slot-1]=v->game;
+        return true;
+    }
     if (v->typing) {
         if (pressed&SCE_CTRL_CIRCLE) { v->typing=false; return false; }
         if (done) {
@@ -282,6 +299,10 @@ static bool edit_labels(LabelView *v, LabelBank *bank, bool ru, u32 pressed, boo
         return true;
     }
     if (!v->slot) return false;
+    if (tapped>0 && tapped<=LABEL_BUTTONS) {
+        v->row=tapped;
+        pressed=SCE_CTRL_RIGHT;
+    }
     if (pressed&SCE_CTRL_UP) v->row=(v->row+LABEL_BUTTONS)%(LABEL_BUTTONS+1);
     if (pressed&SCE_CTRL_DOWN) v->row=(v->row+1)%(LABEL_BUTTONS+1);
     i=label_index(v->row-1,v->swaps);
@@ -301,8 +322,9 @@ static bool edit_labels(LabelView *v, LabelBank *bank, bool ru, u32 pressed, boo
         v->game.action[i]=(Caption){0};
         if (i==LABEL_L2) v->game.active_item=0;
     } else if (pressed&(SCE_CTRL_LEFT|SCE_CTRL_RIGHT)) {
-        int dir=(pressed&SCE_CTRL_LEFT) ? -1 : 1;
-        v->game.icon[i]=(v->game.icon[i]+ICON_COUNT+dir)%ICON_COUNT;
+        v->picking=true;
+        v->cursor=icon_cell(v->game.icon[i]);
+        return false;
     } else return false;
     bank->games[v->slot-1]=v->game;
     return true;
@@ -323,10 +345,10 @@ static void edit(UI *u,u32 pressed){
     if(!u->menu && u->launch==1 && (pressed&SCE_CTRL_RTRIGGER))u->prefs.ds^=1;
     if(u->prefs.ds && (pressed&SCE_CTRL_LTRIGGER))u->prefs.gyro^=1;
 }
-typedef struct {u32 zones,f[2];bool center,screen,any;int key;} TouchSample;
+typedef struct {u32 zones,f[2];bool center,screen,any;int x,y;} TouchSample;
 static TouchSample read_panel(int port,int top,int bottom){
     SceTouchData data={0};
-    TouchSample sample={.key=-1};
+    TouchSample sample={.x=-1,.y=-1};
     if(sceTouchPeek(port,&data,1)>0){
         for(unsigned i=0;i<data.reportNum&&i<SCE_TOUCH_MAX_REPORT;i++){
             int x=data.report[i].x,y=data.report[i].y;
@@ -338,7 +360,8 @@ static TouchSample read_panel(int port,int top,int bottom){
                 if(point && !(sample.f[0]&TOUCH_BITS))sample.f[0]|=point;
                 else if(point && !sample.f[1])sample.f[1]=point;
                 if(data.reportNum==1){
-                    sample.key=key_at(x/2,y/2);
+                    sample.x=x/2;
+                    sample.y=y/2;
                     sample.center=center_hit(x,y);
                     sample.screen=ds_screen_key(x,y);
                 }
@@ -516,7 +539,15 @@ int main(void) {
         bool editing=u.labels.open;
         if (!u.err && (u.launch==1 || u.menu) && !exiting && !short_combo) {
             if (editing) {
-                int tap=front.any && !touched ? front.key : -1;
+                int tap=-1;
+                if (front.any && !touched && front.x>=0) {
+                    if (u.labels.typing) tap=key_at(front.x,front.y);
+                    else if (u.labels.picking) {
+                        tap=icon_at(front.x,front.y);
+                        if (front.y<76 && front.x<80) pressed|=SCE_CTRL_LTRIGGER;
+                        if (front.y<76 && front.x>=405 && front.x<478) pressed|=SCE_CTRL_RTRIGGER;
+                    } else tap=icon_row_at(front.x,front.y);
+                }
                 labels_dirty |= edit_labels(&u.labels,&bank,u.prefs.item[LANGUAGE]==RUSSIAN,
                                             pressed,start_tap,tap);
                 // The editor owns these presses, including the START release.
@@ -581,7 +612,7 @@ int main(void) {
                      !swallow&&!(u.st&LIVE)&&!display.dark;
         if(!u.err&&!u.launch&&short_combo){
             if(display.dark)wake=true;
-            else if(editing) u.labels.open=u.labels.typing=false;
+            else if(editing) u.labels.open=u.labels.typing=u.labels.picking=false;
             else u.menu=!u.menu;
             if (!u.menu) stats=0; // Refresh DS4 feedback immediately on resume.
             swallow=true;

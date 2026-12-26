@@ -14,56 +14,37 @@ static const char *label_button(int position,u8 swaps) {
     return zone_names[label_index(position,swaps)];
 }
 
-// Small, high-contrast symbols. The same shapes appear in the picker and in play.
-static void hint_icon(int x,int y,int icon,u32 c,u32 bg) {
+// Two pixels per unit on the controller, three in the picker.
+static void icon_path(int x,int y,int scale,u32 color,const u8 *p,int n) {
+    for (int j=2;j<n;j+=2)
+        stroke(x+scale*p[j-2],y+scale*p[j-1],scale*(p[j]-p[j-2]),scale*(p[j+1]-p[j-1]),scale-1,color);
+}
+static void draw_icon(int x,int y,int icon,u32 c,u32 bg,int s) {
+    x-=6*s;y-=6*s;
+#define P(...) icon_path(x,y,s,c,(const u8[]){__VA_ARGS__},sizeof((u8[]){__VA_ARGS__}));
+#define F(...) icon_path(x,y,s,bg,(const u8[]){__VA_ARGS__},sizeof((u8[]){__VA_ARGS__}));
+#define R(a,b,d,e) rect(x+s*(a)-1,y+s*(b)-1,s*((d)-(a)+1),s*((e)-(b)+1),c);
+#define H(a,b,d,e) rect(x+s*(a)-1,y+s*(b)-1,s*((d)-(a)+1),s*((e)-(b)+1),bg);
+#define D(a,b,r) dot(x+s*(a),y+s*(b),s*(r),c);
+#define E(a,b,r) dot(x+s*(a),y+s*(b),s*(r),bg);
+#define O(a,b,r) D(a,b,r) dot(x+s*(a),y+s*(b),s*((r)-1),bg);
+#define B(a,b,d,e) P(a,b,d,b,d,e,a,e,a,b)
+#define ICON(id,en,ru,...) case id: __VA_ARGS__ break;
     switch (icon) {
-    case ICON_BOLT:
-        for (int j=0;j<11;j++) {
-            rect(x+1-j,y-11+j,5+j/2,1,c);
-            rect(x-5+j/2,y+11-j,5+j/2,1,c);
-        }
-        rect(x-9,y,19,1,c);
-        break;
-    case ICON_BOMB:
-        dot(x-2,y+3,8,c); dot(x-5,y,2,bg);
-        stroke(x+1,y-4,5,-5,2,c);
-        dot(x+10,y-9,1,c); dot(x+6,y-13,1,c);
-        break;
-    case ICON_HEART:
-        dot(x-5,y-4,6,c); dot(x+5,y-4,6,c);
-        for (int j=0;j<=10;j++) rect(x-10+j,y+j,21-2*j,1,c);
-        break;
-    case ICON_TARGET:
-        dot(x,y,10,c); dot(x,y,8,bg); dot(x,y,2,c);
-        for (int d=-1;d<=1;d+=2) {
-            stroke(x+6*d,y,d*6,0,1,c); stroke(x,y+6*d,0,d*6,1,c);
-        }
-        break;
-    case ICON_SHIELD:
-        for (int j=0;j<=20;j++) {
-            int w=j<10 ? 9 : 9-(j-10)*(j-10)/11;
-            rect(x-w,y-10+j,2*w+1,1,c);
-            if (j>=3 && w>3) rect(x,y-10+j,w-2,1,bg);
-        }
-        break;
-    case ICON_KEY:
-        dot(x-5,y-5,6,c); dot(x-5,y-5,3,bg);
-        stroke(x-1,y-1,11,11,1,c);
-        stroke(x+6,y+6,3,-3,1,c); stroke(x+9,y+9,3,-3,1,c);
-        break;
-    case ICON_CARD:
-        box(x-8,y-11,17,23,2,c);
-        for (int j=-5;j<=5;j++) {
-            int d=j<0 ? -j : j;
-            rect(x-5+d,y+j,11-2*d,1,bg);
-        }
-        break;
-    case ICON_SWORD:
-        stroke(x-10,y+10,16,-16,2,c);
-        stroke(x-9,y,9,9,1,c);
-        for (int j=0;j<5;j++) rect(x+6,y-10+j,5-j,1,c);
-        break;
+#include "icons.inc"
     }
+#undef ICON
+#undef B
+#undef O
+#undef E
+#undef D
+#undef H
+#undef R
+#undef F
+#undef P
+}
+static void hint_icon(int x,int y,int icon,u32 c,u32 bg) {
+    draw_icon(x,y,icon,c,bg,2);
 }
 static void zone_caption(Prefs p,const GameLabels *g,int zone,u8 swaps,int x,int y,bool on) {
     int i=label_index(zone,swaps);
@@ -135,40 +116,72 @@ static void keyboard_view(const LabelView *v,bool ru) {
     key(742,509,68,"START",GOLD);
     text(826,509,body,ALIGN_LEFT,GOLD,tr(ru,"Done","Готово"));
 }
+static const char *icon_group(int page,bool ru) {
+    static const char *const groups[2][ICON_PAGES]={
+        {"Shooting","Melee","Abilities","Movement","Inventory","Commands"},
+        {"Стрельба","Ближний бой","Способности","Движение","Предметы","Команды"}
+    };
+    return groups[ru][page];
+}
+static void icon_picker(const LabelView *v,bool ru) {
+    int page=v->cursor/ICON_PAGE;
+    key(32,39,32,"L",INK);
+    key(426,39,32,"R",INK);
+    mid(245,39,icon_group(page,ru),GOLD);
+    text(506,39,body,ALIGN_LEFT,INK,slot_name(v,ru));
+    text(930,39,body,ALIGN_RIGHT,GOLD,label_button(v->row-1,v->swaps));
+    rect(30,76,900,1,LINE);
+    char count[24];
+    snprintf(count,sizeof count,"%d / %d",page+1,ICON_PAGES);
+    text(32,103,small,ALIGN_LEFT,DIM,tr(ru,"ICON LIBRARY","ЗНАЧКИ"));
+    text(455,103,small,ALIGN_RIGHT,DIM,count);
+    for (int j=0;j<ICON_PAGES;j++) rect(170+j*25,101,19,4,j==page ? GOLD : LINE);
+    for (int j=0;j<ICON_PAGE;j++) {
+        int x=ICON_X+j%ICON_COLS*ICON_W,y=ICON_Y+j/ICON_COLS*ICON_H;
+        int cell=page*ICON_PAGE+j;
+        bool active=cell==v->cursor;
+        u32 bg=active ? GOLD : PANEL;
+        box(x+3,y+4,ICON_W-6,ICON_H-8,6,bg);
+        draw_icon(x+ICON_W/2,y+ICON_H/2,icon_grid[cell].id,active ? BG : INK,bg,3);
+    }
+}
 static void label_editor(const UI *u) {
     const LabelView *v=&u->labels;
     bool ru=u->prefs.item[LANGUAGE]==RUSSIAN;
     if (v->typing) { keyboard_view(v,ru); return; }
-    text(32,38,title,ALIGN_LEFT,INK,tr(ru,"L/R and labels","L/R и подписи"));
-    key(536,38,31,"L",INK);
-    key(898,38,31,"R",INK);
-    mid(732,38,slot_name(v,ru),GOLD);
-    rect(30,76,900,1,LINE);
+    if (v->picking) icon_picker(v,ru);
+    else {
+        text(32,38,title,ALIGN_LEFT,INK,tr(ru,"L/R and labels","L/R и подписи"));
+        key(536,38,31,"L",INK);
+        key(898,38,31,"R",INK);
+        mid(732,38,slot_name(v,ru),GOLD);
+        rect(30,76,900,1,LINE);
 
-    if (v->slot) {
-        text(30,109,small,ALIGN_LEFT,DIM,tr(ru,"BUTTON","КНОПКА"));
-        text(137,109,small,ALIGN_LEFT,DIM,tr(ru,"LABEL","ПОДПИСЬ"));
-        text(419,109,small,ALIGN_CENTER,DIM,tr(ru,"ICON","ЗНАЧОК"));
-        for (int row=0; row<=LABEL_BUTTONS; row++) {
-            int i=label_index(row-1,v->swaps),y=151+row*47;
-            bool selected=row==v->row;
-            u32 bg=selected ? GOLD : BG;
-            if (selected) box(30,y-21,430,42,4,bg);
-            const char *s=i<0 ? slot_name(v,ru) : action_text(&v->game,i,ru);
-            text(46,y,body,ALIGN_LEFT,selected ? BG : INK,i<0 ? tr(ru,"Game","Игра") : label_button(row-1,v->swaps));
-            text(137,y,width(body,s)>238 ? small : body,ALIGN_LEFT,selected ? BG : *s ? INK : EDGE,*s ? s : "-");
-            if (i<0) continue;
-            if (selected) { chevron(386,y,-1,BG); chevron(449,y,1,BG); }
-            if (v->game.icon[i]) hint_icon(419,y,v->game.icon[i],selected ? BG : GOLD,bg);
-            else mid(419,y,"-",selected ? BG : EDGE);
+        if (v->slot) {
+            text(30,109,small,ALIGN_LEFT,DIM,tr(ru,"BUTTON","КНОПКА"));
+            text(137,109,small,ALIGN_LEFT,DIM,tr(ru,"LABEL","ПОДПИСЬ"));
+            text(419,109,small,ALIGN_CENTER,DIM,tr(ru,"ICON","ЗНАЧОК"));
+            for (int row=0; row<=LABEL_BUTTONS; row++) {
+                int i=label_index(row-1,v->swaps),y=151+row*47;
+                bool selected=row==v->row;
+                u32 bg=selected ? GOLD : BG;
+                if (selected) box(30,y-21,430,42,4,bg);
+                const char *s=i<0 ? slot_name(v,ru) : action_text(&v->game,i,ru);
+                text(46,y,body,ALIGN_LEFT,selected ? BG : INK,i<0 ? tr(ru,"Game","Игра") : label_button(row-1,v->swaps));
+                text(137,y,width(body,s)>238 ? small : body,ALIGN_LEFT,selected ? BG : *s ? INK : EDGE,*s ? s : "-");
+                if (i<0) continue;
+                if (selected) { chevron(386,y,-1,BG); chevron(449,y,1,BG); }
+                if (v->game.icon[i]) hint_icon(419,y,v->game.icon[i],selected ? BG : GOLD,bg);
+                else mid(419,y,"-",selected ? BG : EDGE);
+            }
+        } else {
+            text(32,196,title,ALIGN_LEFT,INK,tr(ru,"Labels are off","Подписи выключены"));
+            text(32,257,body,ALIGN_LEFT,DIM,tr(ru,"Choose one of six games.","Выбери одну из шести игр."));
+            text(32,294,body,ALIGN_LEFT,DIM,tr(ru,"Each game saves its own L/R layout.","У каждой игры своя раскладка L/R."));
+            face(43,372,2,7,GOLD,BG);
+            text(68,372,body,ALIGN_LEFT,GOLD,tr(ru,"Choose slot 1","Выбрать первую игру"));
+            text(68,407,body,ALIGN_LEFT,INK,v->game.name.s[0] ? v->game.name.s : tr(ru,"Game 1","Игра 1"));
         }
-    } else {
-        text(32,196,title,ALIGN_LEFT,INK,tr(ru,"Labels are off","Подписи выключены"));
-        text(32,257,body,ALIGN_LEFT,DIM,tr(ru,"Choose one of six games.","Выбери одну из шести игр."));
-        text(32,294,body,ALIGN_LEFT,DIM,tr(ru,"Each game saves its own L/R layout.","У каждой игры своя раскладка L/R."));
-        face(43,372,2,7,GOLD,BG);
-        text(68,372,body,ALIGN_LEFT,GOLD,tr(ru,"Choose slot 1","Выбрать первую игру"));
-        text(68,407,body,ALIGN_LEFT,INK,v->game.name.s[0] ? v->game.name.s : tr(ru,"Game 1","Игра 1"));
     }
     rect(479,98,1,356,LINE);
     int position=v->row-1;
@@ -176,7 +189,7 @@ static void label_editor(const UI *u) {
     if (v->slot && position>=0) {
         int i=label_index(position,v->swaps);
         const char *caption=action_text(&v->game,i,ru);
-        int icon=v->game.icon[i];
+        int icon=v->picking ? icon_grid[v->cursor].id : v->game.icon[i];
         box(504,345,432,50,5,PANEL);
         text(523,370,body,ALIGN_LEFT,INK,label_button(position,v->swaps));
         rect(601,354,1,32,EDGE);
@@ -187,6 +200,18 @@ static void label_editor(const UI *u) {
         text(icon ? 655 : 623,370,body,ALIGN_LEFT,GOLD,caption);
     } else {
         mid(720,370,tr(ru,"L and R switch games","L и R переключают игры"),DIM);
+    }
+    if (v->picking) {
+        const IconEntry *e=&icon_grid[v->cursor];
+        mid(720,435,ru ? e->ru : e->en,GOLD);
+        rect(30,481,900,1,LINE);
+        face(42,509,1,8,INK,BG);
+        text(64,509,small,ALIGN_LEFT,INK,tr(ru,"Cancel","Отмена"));
+        face(264,509,3,8,INK,BG);
+        text(288,509,small,ALIGN_LEFT,INK,tr(ru,"Remove icon","Убрать значок"));
+        face(666,509,2,8,GOLD,BG);
+        text(692,509,small,ALIGN_LEFT,GOLD,tr(ru,"Select or tap","Выбрать или коснуться"));
+        return;
     }
     face(520,434,0,8,GOLD,BG);
     text(547,434,small,ALIGN_LEFT,GOLD,tr(ru,"Change L/R layout","Сменить раскладку L/R"));
@@ -199,7 +224,7 @@ static void label_editor(const UI *u) {
         face(221,509,3,8,INK,BG);
         text(244,509,small,ALIGN_LEFT,INK,tr(ru,"Clear","Очистить"));
         chevron(424,509,-1,INK); chevron(446,509,1,INK);
-        text(469,509,small,ALIGN_LEFT,INK,tr(ru,"Change icon","Сменить значок"));
+        text(469,509,small,ALIGN_LEFT,INK,tr(ru,"144 icons","144 значка"));
     }
     face(744,509,2,7,GOLD,BG);
     text(769,509,small,ALIGN_LEFT,GOLD,tr(ru,"Edit text","Изменить текст"));

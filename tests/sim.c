@@ -58,6 +58,38 @@ static void test_layouts(void) {
     assert(v.swaps==SWAP_BOTH && label_index(LABEL_L,v.swaps)==LABEL_L2);
     puts("OK 16384 input combinations, menu layout, independent slots, labels follow triggers");
 }
+static void test_icons(void) {
+    LabelBank bank=initial_labels;
+    bank.slot=1;bank.swaps[1]=SWAP_L;
+    LabelView v={.open=true};
+    select_game(&v,&bank);
+    assert(icon_row_at(419,151)==-1 && icon_row_at(20,198)==-1);
+    assert(!edit_labels(&v,&bank,false,0,false,icon_row_at(419,386)));
+    assert(v.picking && v.row==LABEL_L+1 && icon_grid[v.cursor].id==ICON_BOLT);
+    edit_labels(&v,&bank,false,SCE_CTRL_RIGHT,false,-1);
+    edit_labels(&v,&bank,false,SCE_CTRL_CIRCLE,false,-1);
+    assert(v.open && !v.picking && v.game.icon[LABEL_L2]==ICON_BOLT);
+    edit_labels(&v,&bank,false,SCE_CTRL_RIGHT,false,-1);
+    assert(edit_labels(&v,&bank,false,SCE_CTRL_SQUARE,false,-1));
+    assert(!v.game.icon[LABEL_L2] && v.game.active_item);
+    edit_labels(&v,&bank,false,SCE_CTRL_RIGHT,false,-1);
+    edit_labels(&v,&bank,false,SCE_CTRL_LTRIGGER,false,-1);
+    edit_labels(&v,&bank,false,SCE_CTRL_UP,false,-1);
+    edit_labels(&v,&bank,false,SCE_CTRL_LEFT,false,-1);
+    assert(v.slot==1 && v.cursor==ICON_COUNT-2);
+    assert(edit_labels(&v,&bank,false,SCE_CTRL_CROSS,false,-1));
+    assert(bank.games[0].icon[LABEL_L2]==144);
+    assert(icon_at(ICON_X-1,ICON_Y)==-1 && icon_at(ICON_X,ICON_Y+ICON_H*ICON_ROWS)==-1);
+    for (int j=0;j<ICON_COUNT-1;j++) {
+        edit_labels(&v,&bank,false,SCE_CTRL_LEFT,false,-1);
+        if (!(j%ICON_PAGE)) edit_labels(&v,&bank,false,SCE_CTRL_RTRIGGER,false,-1);
+        int hit=icon_at(ICON_X+j%ICON_COLS*ICON_W+5,ICON_Y+j%ICON_PAGE/ICON_COLS*ICON_H+5);
+        assert(edit_labels(&v,&bank,false,0,false,hit));
+        assert(bank.games[0].icon[LABEL_L2]==icon_grid[j].id && !v.picking);
+        assert(!v.game.icon[LABEL_L] && v.game.active_item && v.swaps==SWAP_L);
+    }
+    puts("OK six icon pages, touch selection, wrapping, cancel, icon-only reset, swapped trigger");
+}
 static void test_editor(void) {
     LabelBank bank=initial_labels;
     LabelView v={.open=true};
@@ -76,6 +108,11 @@ static void test_editor(void) {
     edit_labels(&v,&bank,true,SCE_CTRL_UP,false,-1);
     assert(v.slot==2 && v.row==LABEL_R+1);
     edit_labels(&v,&bank,true,SCE_CTRL_LEFT,false,-1);
+    assert(v.picking && v.cursor==0);
+    edit_labels(&v,&bank,true,SCE_CTRL_RTRIGGER,false,-1);
+    assert(v.picking && v.slot==2 && v.cursor==ICON_PAGE);
+    assert(edit_labels(&v,&bank,true,SCE_CTRL_CROSS,false,-1));
+    assert(!v.picking && v.game.icon[LABEL_R]==ICON_SWORD);
     edit_labels(&v,&bank,true,SCE_CTRL_CROSS,false,-1);
     int tap=key_at(KEY_X+4*KEY_W+5,KEY_Y+KEY_H+5);
     edit_labels(&v,&bank,true,0,false,tap);
@@ -95,7 +132,7 @@ static void test_editor(void) {
     puts("OK label editor, slot isolation, text input, touch, icon wrap, cancel and clear");
 }
 int main(void){
-    test_layouts();test_editor();
+    test_layouts();test_icons();test_editor();
     UI ui={0}; StartupLog log={0}; bool bound=false;
     valid=0;
     assert(driver_ready(&log,&ui,&bound)==-120&&!bound&&!opened&&!ended);

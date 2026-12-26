@@ -54,6 +54,13 @@ static void check_language(int lang) {
                 assert((screen[134][563+314*i]==GOLD)==(row==LABEL_L+1+i));
         }
     }
+    u.labels.picking=true;
+    for (int j=0;j<ICON_PAGES;j++) {
+        u.labels.cursor=j*ICON_PAGE;
+        draw(u);
+    }
+    u.labels.picking=false;
+    u.labels.cursor=0;
     u.labels.typing=true;
     u.labels.russian=ru;
     for (int upper=0;upper<2;upper++) {
@@ -83,7 +90,28 @@ static void check_language(int lang) {
     u.err = STORAGE_ERROR;
     draw(u);
 }
+static void check_icons(void) {
+    static u8 pixels[ICON_COUNT][27*27];
+    bool seen[ICON_COUNT]={false};
+    assert(ICON_COUNT==145);
+    for (int i=0;i<ICON_COUNT-1;i++) {
+        IconEntry e=icon_grid[i];
+        assert(e.id && e.id<ICON_COUNT && !seen[e.id] && icon_cell(e.id)==i);
+        assert(*e.en && *e.ru && width(body,e.en)<430 && width(body,e.ru)<430);
+        rect(0,0,40,40,BG);
+        hint_icon(20,20,e.id,INK,BG);
+        for (int y=0;y<40;y++) for (int x=0;x<40;x++) if (screen[y][x]==INK) {
+            assert(x>=7 && x<=33 && y>=7 && y<=33);
+            pixels[e.id][(y-7)*27+x-7]=1;
+        }
+        seen[e.id]=true;
+    }
+    for (int i=1;i<ICON_COUNT;i++)
+        for (int j=0;j<i;j++) assert(memcmp(pixels[i],pixels[j],sizeof pixels[i]));
+    puts("OK 144 distinct nonempty icons, unique IDs, both languages, shoulder bounds");
+}
 int main(void) {
+    check_icons();
     check_language(ENGLISH);
     check_language(RUSSIAN);
     puts("OK English and Russian settings widths, game controls, DS4 touch extremes and error frames");

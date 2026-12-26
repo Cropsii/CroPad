@@ -5,7 +5,31 @@
 // The first four entries use the same order as masks[] and the touch preferences.
 enum { LABEL_L2, LABEL_R2, LABEL_L3, LABEL_R3, LABEL_L, LABEL_R, LABEL_BUTTONS };
 enum { ICON_NONE, ICON_BOLT, ICON_BOMB, ICON_HEART, ICON_TARGET, ICON_SHIELD,
-       ICON_KEY, ICON_CARD, ICON_SWORD, ICON_COUNT };
+       ICON_KEY, ICON_CARD, ICON_SWORD };
+enum { ICON_COLS=6, ICON_ROWS=4, ICON_PAGE=ICON_COLS*ICON_ROWS, ICON_PAGES=6,
+       ICON_COUNT=1+ICON_PAGES*ICON_PAGE, ICON_X=29, ICON_Y=123, ICON_W=72, ICON_H=84 };
+typedef struct { u8 id; const char *en,*ru; } IconEntry;
+#define ICON(id,en,ru,...) {id,en,ru},
+static const IconEntry icon_grid[]={
+#include "icons.inc"
+};
+#undef ICON
+_Static_assert(sizeof icon_grid/sizeof *icon_grid==ICON_COUNT-1 && ICON_COUNT<=256,
+               "Icon pages must be full and fit in the saved icon byte");
+static inline int icon_cell(u8 id) {
+    for (int j=0;j<ICON_COUNT-1;j++) if (icon_grid[j].id==id) return j;
+    return 0;
+}
+static inline int icon_row_at(int x,int y) {
+    // Match the six icon cells in the label editor. Row zero is the game name.
+    if (x<376 || x>=460 || y<175 || y>=175+47*LABEL_BUTTONS) return -1;
+    return 1+(y-175)/47;
+}
+static inline int icon_at(int x,int y) {
+    x-=ICON_X;y-=ICON_Y;
+    if (x<0 || y<0 || x>=ICON_COLS*ICON_W || y>=ICON_ROWS*ICON_H) return -1;
+    return y/ICON_H*ICON_COLS+x/ICON_W;
+}
 enum { GAME_SLOTS=6, LABEL_LENGTH=12, KEY_COLS=11, KEY_ROWS=4 };
 typedef struct { char s[2*LABEL_LENGTH+1]; } Caption;
 typedef struct {
@@ -47,7 +71,7 @@ typedef struct {
     GameLabels game;
     Caption draft;
     u8 slot, row, cursor, swaps;
-    bool open, typing, russian, uppercase;
+    bool open, typing, picking, russian, uppercase;
 } LabelView;
 
 static inline void select_game(LabelView *v, const LabelBank *bank) {

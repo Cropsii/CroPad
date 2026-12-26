@@ -17,6 +17,17 @@ static void artwork(const char *mode) {
         text(41,95,small,ALIGN_LEFT,DIM,"BLUETOOTH  HID");
     }
 }
+// Documentation sheet uses the exact same drawing paths as the Vita picker.
+static void library(bool ru) {
+    rect(0,0,960,544,BG);
+    for(int page=0;page<ICON_PAGES;page++) {
+        int x=page%3*320,y=page/3*272;
+        mid(x+160,y+32,icon_group(page,ru),GOLD);
+        box(x+10,y+54,300,205,6,PANEL);
+        for(int j=0;j<ICON_PAGE;j++)
+            draw_icon(x+35+j%ICON_COLS*50,y+81+j/ICON_COLS*50,icon_grid[page*ICON_PAGE+j].id,INK,PANEL,3);
+    }
+}
 int main(int argc,char **argv){
  UI u={.launch=argc==1,.battery=91,.remaining=90,.a=CENTER,.b=8<<16,.st=DISC,.prefs=defaults};
  if(argc>1&&!strcmp(argv[1],"game")){u.st=LIVE;u.rates=(Rates){498,120,87,true,true};u.prefs.item[2]=u.prefs.item[3]=FRONT;u.b|=1|64;}
@@ -51,7 +62,7 @@ int main(int argc,char **argv){
      }
    }
  }
- if(argc>1&&(!strcmp(argv[1],"triggers")||!strcmp(argv[1],"layout")||!strcmp(argv[1],"shooter"))){
+ if(argc>1&&(!strncmp(argv[1],"icons",5)||!strcmp(argv[1],"triggers")||!strcmp(argv[1],"layout")||!strcmp(argv[1],"shooter"))){
    bool ru=u.prefs.item[LANGUAGE]==RUSSIAN;
    LabelBank bank=initial_labels;
    bank.slot=2;bank.swaps[2]=SWAP_BOTH;
@@ -65,10 +76,18 @@ int main(int argc,char **argv){
    else {
      u.launch=1;u.row=LAYOUT;
      u.labels.open=!strcmp(argv[1],"triggers");u.labels.row=LABEL_R+1;
+     if(!strncmp(argv[1],"icons",5)){
+       int page=argv[1][5] ? argv[1][5]-'1' : 0;
+       if(page<0||page>=ICON_PAGES)return 1;
+       u.labels.open=u.labels.picking=true;
+       u.labels.cursor=page*ICON_PAGE+(int[]){7,0,1,0,4,0}[page];
+       if (page) u.labels.game.action[LABEL_R2]=(Caption){0};
+     }
    }
  }
  if(argc>1&&(!strcmp(argv[1],"icon")||!strcmp(argv[1],"gate")||!strcmp(argv[1],"background")))
    artwork(argv[1]);
+ else if(argc>1&&!strcmp(argv[1],"library"))library(u.prefs.item[LANGUAGE]==RUSSIAN);
  else draw(u);
  fwrite(screen,1,sizeof screen,stdout);
 }

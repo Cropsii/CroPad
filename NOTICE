@@ -1,4 +1,4 @@
-CroPad 1.7.0, 26 December 2026
+CroPad 1.8.0, 26 December 2026
 License: GNU GPL v3 or later (see LICENSE), except the font asset below.
 
 The 3.65 Bluetooth transport interface in src/driver.c adapts code, ABI information,
