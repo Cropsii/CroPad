@@ -40,6 +40,11 @@ static void dump_packet(const u8 *wire,int n){
     puts("");
 }
 static int sceTouchPeek(int port,SceTouchData *t,int n){
+    if (frame>=31 && frame<=35 && port==0) {
+        t->reportNum=1;
+        t->report[0].x=960;
+        t->report[0].y=544;
+    }
     if(frame==90 && port==0){
         t->reportNum=4;
         t->report[0].x=652;t->report[0].y=390;t->report[0].id=1;
@@ -58,6 +63,10 @@ static int sceCtrlPeekBufferPositive(int port,SceCtrlData *c,int n){
     if(active==RUNNING)service(clock_us);
     finish_stop();
     c->timeStamp=us;
+    if (frame>=23 && frame<=49) {
+        assert(ds_wire[8]==8 && !ds_wire[9] && !(ds_wire[10]&3));
+        assert((ds_wire[38]&128) && (ds_wire[42]&128));
+    }
     switch(frame){
     case 3:assert(pad.ds);join();break;
     case 5:case 100:c->buttons=SCE_CTRL_CROSS;break;
@@ -75,6 +84,15 @@ static int sceCtrlPeekBufferPositive(int port,SceCtrlData *c,int n){
     case 12:inbound(0x79,(u8[]){0x4b,5,10,0},4);break;
     case 13:assert(feat_len==11);inbound(0x79,(u8[]){0x43,0xff},2);break;
     case 14:assert(feat_len==1&&feature[0]==2);break;
+    // Edit L2 during play. Neither typing nor confirming with START resumes the game.
+    case 18:c->buttons=SCE_CTRL_SELECT|SCE_CTRL_START;break;
+    case 22:case 46:c->buttons=SCE_CTRL_CIRCLE;break;
+    case 24:case 28:c->buttons=SCE_CTRL_CROSS;break;
+    case 26:c->buttons=SCE_CTRL_DOWN;break;
+    case 37:case 49:c->buttons=SCE_CTRL_START;break;
+    case 40:c->buttons=SCE_CTRL_SQUARE;break;
+    case 42:c->buttons=SCE_CTRL_RIGHT;break;
+    case 44:c->buttons=SCE_CTRL_TRIANGLE;break;
     case 90:c->buttons=0x8000|0x10|0x20;c->rx=255;break;
     case 91:
         assert(ds_wire[0]==0xa1 && ds_wire[1]==17 && ds_wire[6]==255);

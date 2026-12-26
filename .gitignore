@@ -13,3 +13,4 @@ __pycache__/
 
 dist/
 *.tmp
+CroPad.labels*

@@ -86,7 +86,9 @@ for symbol in ("scePowerRequestDisplayOn", "scePowerRequestDisplayOff", "sceTouc
     require(symbol in subprocess.check_output(["arm-vita-eabi-nm","build/live.elf"],text=True),symbol)
 require(b"CroPad.cfg" in Path("build/launch.elf").read_bytes() and
         b"CroPad.cfg" in Path("build/live.elf").read_bytes(),"saved settings")
-print("OK display controls and settings in release payloads")
+for app in ("launch", "live"):
+    require(b"CroPad.labels" in Path("build", app+".elf").read_bytes(), app+" game labels")
+print("OK display controls, labels and settings in release payloads")
 bt_calls=set(re.findall(r"\bksceBt\w+",symbols))
 require(bt_calls=={"ksceBtGetConfiguration","ksceBtReadEvent","ksceBtRegisterCallback",
     "ksceBtSetInquiryScan","ksceBtUnregisterCallback","ksceBtStartConnect"},"unexpected Bluetooth imports")

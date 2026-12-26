@@ -37,6 +37,20 @@ int main(int argc,char **argv){
  if(argc>2&&!strcmp(argv[2],"ru"))u.prefs.item[LANGUAGE]=RUSSIAN;
  if(argc>1&&!strcmp(argv[1],"language")){u.launch=1;u.row=LANGUAGE;}
  if(argc>1&&!strcmp(argv[1],"menu")){u.menu=true;u.st=LIVE;u.prefs.ds=1;u.prefs.gyro=1;u.b|=128;u.a=STICKS(194,40,33,124);}
+ if(argc>1&&(!strcmp(argv[1],"isaac")||!strcmp(argv[1],"labels")||!strcmp(argv[1],"keyboard")||!strcmp(argv[1],"off"))){
+   LabelBank bank=initial_labels;
+   bank.slot=strcmp(argv[1],"off")!=0;
+   select_game(&u.labels,&bank);
+   if(!strcmp(argv[1],"isaac")) {u.st=LIVE;u.rates=(Rates){498,120,87,true,true};}
+   else {
+     u.launch=1;
+     u.labels.open=true;u.labels.row=bank.slot;
+     if(!strcmp(argv[1],"keyboard")){
+       u.labels.typing=true;u.labels.russian=u.prefs.item[LANGUAGE]==RUSSIAN;
+       strcpy(u.labels.draft.s,action_text(&u.labels.game,0,u.labels.russian));
+     }
+   }
+ }
  if(argc>1&&(!strcmp(argv[1],"icon")||!strcmp(argv[1],"gate")||!strcmp(argv[1],"background")))
    artwork(argv[1]);
  else draw(u);

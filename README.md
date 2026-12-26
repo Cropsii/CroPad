@@ -64,6 +64,19 @@ Next time, turn Bluetooth on in Windows, choose the saved profile and press STAR
 
 v1.4.1 handles temporary transmit queue overflow with progressive backoff and slower reporting during recovery. L2CAP resource refusal code 4 gets two bounded retries. Persistent failures still end the session.
 
+## Game labels
+
+Press **Circle** in settings to open **Game labels**. During play, tap SELECT + START first. Press **X** on the Off screen to try the editable Isaac example. The lightning bolt marks L2 as **Active item**. The physical L button appears separately as L / L1.
+
+![In-game L2 example](docs/images/isaac.png)
+
+- **L / R** switches between six games and Off. Up and Down select the game name or a button. Each game has its own labels for L, R, L2, R2, L3 and R3.
+- **Left / Right** chooses an icon. **Square** clears the selected button's text and icon.
+- **X** opens the keyboard. Tap letters or use the D-pad and X. **L** changes case, **R** switches alphabets and **Square** erases one character. Press **START** to accept up to 12 characters or **Circle** to cancel.
+- **Circle** returns to settings. Press **START** to connect or resume.
+
+Game selection is manual. Labels are visual reminders and leave controller input unchanged. CroPad saves the selected game and edits to `ux0:data/CroPad.labels` when you connect, disconnect or exit normally.
+
 ## Controls
 
 | Vita action | Result |
@@ -96,7 +109,7 @@ All four additional buttons can be individually assigned to the rear panel, fron
 | Black display | Short SELECT + START wakes it. Try black-frame mode if display power-off affects touch. |
 | Crash / previous session interrupted | Restart your Vita after a crash. On the interrupted session screen, hold **X for 2 seconds** to return to settings, then press START to connect. Your settings and saved PC are preserved. No file management is needed. |
 
-Log path is `ux0:data/CroPad-1.5.1.log` (fallback `uma0:data/`). Settings are stored in `ux0:data/CroPad.cfg`; the saved host is in `CroPad.host`. **Do not share CroPad.host**: it contains the Bluetooth address of your paired computer. Review any log for private information before sharing. Submit issues with firmware, controller profile, symptom and sanitized diagnostic details.
+Log path is `ux0:data/CroPad-1.6.0.log` (fallback `uma0:data/`). Settings are stored in `ux0:data/CroPad.cfg`; the saved host is in `CroPad.host`. **Do not share CroPad.host**: it contains the Bluetooth address of your paired computer. Review any log for private information before sharing. Submit issues with firmware, controller profile, symptom and sanitized diagnostic details.
 
 ## Automated builds
 

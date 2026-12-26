@@ -10,7 +10,7 @@ typedef struct {int reportNum;struct {int x,y,id;} report[8];} SceTouchData;
 typedef struct {uint64_t timeStamp;u32 buttons;int lx,ly,rx,ry;} SceCtrlData;
 typedef struct {const char *phase;u32 started;FileIssue error;} StartupLog;
 enum {SCE_CTRL_LTRIGGER=256,SCE_CTRL_RTRIGGER=512,SCE_CTRL_SELECT=1,SCE_CTRL_START=8,SCE_CTRL_UP=16,SCE_CTRL_RIGHT=32,SCE_CTRL_DOWN=64,SCE_CTRL_LEFT=128,
-SCE_CTRL_TRIANGLE=4096,SCE_CTRL_CROSS=16384,SCE_CTRL_SQUARE=32768,SCE_TOUCH_PORT_FRONT=0,SCE_TOUCH_PORT_BACK=1,
+SCE_CTRL_TRIANGLE=4096,SCE_CTRL_CIRCLE=8192,SCE_CTRL_CROSS=16384,SCE_CTRL_SQUARE=32768,SCE_TOUCH_PORT_FRONT=0,SCE_TOUCH_PORT_BACK=1,
 SCE_TOUCH_MAX_REPORT=8,SCE_TOUCH_SAMPLING_STATE_START,SCE_TOUCH_SAMPLING_STATE_STOP,
 SCE_KERNEL_POWER_TICK_DEFAULT,SCE_KERNEL_POWER_TICK_DISABLE_AUTO_SUSPEND};
 static u32 us;
@@ -55,6 +55,9 @@ static int load_config(u8 *buf) {
 #define sceIoOpen(...) (-1)
 #define sceIoRead(...) (-1)
 #endif
+#define IO_NOT_FOUND (-2)
+#define sceIoRemove(...) (-1)
+#define sceIoRename(...) (-1)
 #define sceIoClose(...) 0
 #define sceIoSyncByFd(...) 0
 #define sceIoSync(...) 0

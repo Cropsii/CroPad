@@ -29,6 +29,45 @@ static int sceIoRename(const char *a,const char *b){
 }
 static int sceIoWrite(int fd,const void *x,int n){return write(fd,x,fail==1?n-1:n);}
 #include "pc_store.h"
+#include "label_store.h"
+
+static void test_label_store(void) {
+    LabelBank a, b;
+    load_labels(&a);
+    assert(!a.slot && !strcmp(a.games[0].name.s,"Isaac"));
+    a.slot=GAME_SLOTS;
+    strcpy(a.games[GAME_SLOTS-1].action[LABEL_L].s,"Бомба");
+    a.games[GAME_SLOTS-1].icon[LABEL_L]=ICON_BOMB;
+    assert(store_labels(&a));
+    b=a;
+    b.slot=2;
+    for (fail=1;fail<=2;fail++) {
+        assert(!store_labels(&b));
+        LabelBank saved;
+        load_labels(&saved);
+        assert(!memcmp(&saved,&a,sizeof a));
+    }
+    fail=0;
+    assert(store_labels(&b));
+    LabelBank saved;
+    load_labels(&saved);
+    assert(!memcmp(&saved,&b,sizeof b));
+    // Even correctly checksummed files with invalid slots, icons or UTF-8 are rejected.
+    for (int i=0;i<4;i++) {
+        LabelBank bad=b;
+        if (i==0) bad.slot=GAME_SLOTS+1;
+        if (i==1) bad.games[0].icon[LABEL_L]=ICON_COUNT;
+        if (i==2) memset(bad.games[2].name.s,'a',sizeof(Caption));
+        if (i==3) bad.games[2].action[2].s[0]=(char)0xd1;
+        assert(!store_labels(&bad));
+    }
+    FILE *f=fopen(LABEL_FILE,"wb");
+    assert(f && fputs("partial",f)>=0 && !fclose(f));
+    load_labels(&saved);
+    assert(!memcmp(&saved,&a,sizeof a));
+    assert(!unlink(LABEL_FILE) && !unlink(LABEL_BACK) && !unlink(LABEL_TEMP));
+    puts("OK label bank, validated UTF-8 and indices, failed writes, rollback and backup");
+}
 int main(int argc,char **argv){
     if(argc==2){
         FILE *f=fopen(argv[1],"rb");assert(f);
@@ -39,6 +78,7 @@ int main(int argc,char **argv){
     }
     char path[]="/tmp/cp140.XXXXXX";
     assert(mkdtemp(path)&&!chdir(path)&&!mkdir("ux0:data",0700));
+    test_label_store();
     PC a={0xff443322u,0xaabbu,0},b={77,88,1};
     assert(!valid_pc(load_pc())&&save_pc(a)&&same_pc(load_pc(),a));
     u8 raw[HOST_LEN];encode_pc(raw,a);

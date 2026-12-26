@@ -30,6 +30,38 @@ static void check_language(int lang) {
     u.menu = true;
     draw(u);
     u.menu = false;
+    LabelBank bank=initial_labels;
+    bank.slot=1;
+    select_game(&u.labels,&bank);
+    for (int i=0;i<ICON_COUNT;i++) {
+        for (int j=0;j<LABEL_BUTTONS;j++) {
+            u.labels.game.icon[j]=i;
+            strcpy(u.labels.game.action[j].s,"ЖЖЖЖЖЖЖЖЖЖЖЖ");
+        }
+        draw(u);
+    }
+    assert(width(small,u.labels.game.action[LABEL_R].s)<=197);
+    u.menu=u.labels.open=true;
+    for (int row=0;row<=LABEL_BUTTONS;row++) {
+        u.labels.row=row;
+        draw(u);
+    }
+    u.labels.typing=true;
+    u.labels.russian=ru;
+    for (int upper=0;upper<2;upper++) {
+        u.labels.uppercase=upper;
+        draw(u);
+        for (int key=0;key<KEY_COLS*KEY_ROWS;key++) {
+            Caption c={0};
+            caption_key(key,ru,upper,c.s);
+            assert(caption_length(&c)==1);
+        }
+    }
+    for (int i=0;i<20;i++) type_key(&u.labels);
+    assert(caption_length(&u.labels.draft)==LABEL_LENGTH);
+    for (int i=0;i<20;i++) erase_key(&u.labels);
+    assert(!caption_length(&u.labels.draft));
+    u.labels.open=u.menu=false;
     u.st = RETURNING;
     u.rejoin = true;
     u.dial = D_FAILED;

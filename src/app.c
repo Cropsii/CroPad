@@ -21,6 +21,7 @@
 #endif
 #include "driver_init.h"
 #include "pc_store.h"
+#include "label_store.h"
 
 static SceDisplayFrameBuf fb;
 static int video(StartupLog *log) {
@@ -232,6 +233,72 @@ static bool store_prefs(Prefs p){
     if(sync<0)sync=sceIoSync("ux0:",0);
     return n==CFG_SIZE&&sync>=0&&rc>=0;
 }
+static bool store_settings(Prefs p, const LabelBank *bank, bool dirty) {
+    return store_prefs(p) && (!dirty || store_labels(bank));
+}
+
+// Returns true only for a committed change. The draft stays out of the saved bank.
+static bool edit_labels(LabelView *v, LabelBank *bank, bool ru, u32 pressed, bool done, int tapped) {
+    if (v->typing) {
+        if (pressed&SCE_CTRL_CIRCLE) { v->typing=false; return false; }
+        if (done) {
+            v->typing=false;
+            if (!v->row) v->game.name=v->draft;
+            else {
+                v->game.action[v->row-1]=v->draft;
+                if (v->row==LABEL_L2+1) v->game.active_item=0;
+            }
+            bank->games[v->slot-1]=v->game;
+            return true;
+        }
+        int x=v->cursor%KEY_COLS, y=v->cursor/KEY_COLS;
+        if (pressed&SCE_CTRL_LEFT) x=(x+KEY_COLS-1)%KEY_COLS;
+        if (pressed&SCE_CTRL_RIGHT) x=(x+1)%KEY_COLS;
+        if (pressed&SCE_CTRL_UP) y=(y+KEY_ROWS-1)%KEY_ROWS;
+        if (pressed&SCE_CTRL_DOWN) y=(y+1)%KEY_ROWS;
+        v->cursor=y*KEY_COLS+x;
+        if (pressed&SCE_CTRL_LTRIGGER) v->uppercase=!v->uppercase;
+        if (pressed&SCE_CTRL_RTRIGGER) v->russian=!v->russian;
+        if (pressed&SCE_CTRL_SQUARE) erase_key(v);
+        if (tapped>=0 && tapped<KEY_ROWS*KEY_COLS) v->cursor=tapped;
+        if (tapped>=0 || (pressed&SCE_CTRL_CROSS)) type_key(v);
+        return false;
+    }
+    if ((pressed&SCE_CTRL_CIRCLE) || done) { v->open=false; return false; }
+    int step=(pressed&SCE_CTRL_LTRIGGER) ? -1 : (pressed&SCE_CTRL_RTRIGGER) ? 1 : 0;
+    if (!v->slot && (pressed&SCE_CTRL_CROSS)) step=1;
+    if (step) {
+        bank->slot=(bank->slot+GAME_SLOTS+1+step)%(GAME_SLOTS+1);
+        select_game(v,bank);
+        v->row=0;
+        return true;
+    }
+    if (!v->slot) return false;
+    if (pressed&SCE_CTRL_UP) v->row=(v->row+LABEL_BUTTONS)%(LABEL_BUTTONS+1);
+    if (pressed&SCE_CTRL_DOWN) v->row=(v->row+1)%(LABEL_BUTTONS+1);
+    int i=v->row-1;
+    if (pressed&SCE_CTRL_CROSS) {
+        v->typing=true;
+        v->cursor=0;
+        v->russian=ru;
+        v->draft=i<0 ? v->game.name : v->game.action[i];
+        if (i==LABEL_L2 && v->game.active_item)
+            strcpy(v->draft.s,action_text(&v->game,i,ru));
+        v->uppercase=!v->draft.s[0];
+        return false;
+    }
+    if (i<0) return false;
+    if (pressed&SCE_CTRL_SQUARE) {
+        v->game.icon[i]=ICON_NONE;
+        v->game.action[i]=(Caption){0};
+        if (i==LABEL_L2) v->game.active_item=0;
+    } else if (pressed&(SCE_CTRL_LEFT|SCE_CTRL_RIGHT)) {
+        int dir=(pressed&SCE_CTRL_LEFT) ? -1 : 1;
+        v->game.icon[i]=(v->game.icon[i]+ICON_COUNT+dir)%ICON_COUNT;
+    } else return false;
+    bank->games[v->slot-1]=v->game;
+    return true;
+}
 static void edit(UI *u,u32 pressed){
     if(pressed&SCE_CTRL_UP)u->row=(u->row+NROWS-1)%NROWS;
     if(pressed&SCE_CTRL_DOWN)u->row=(u->row+1)%NROWS;
@@ -246,10 +313,10 @@ static void edit(UI *u,u32 pressed){
     if(!u->menu && u->launch==1 && (pressed&SCE_CTRL_RTRIGGER))u->prefs.ds^=1;
     if(u->prefs.ds && (pressed&SCE_CTRL_LTRIGGER))u->prefs.gyro^=1;
 }
-typedef struct {u32 zones,f[2];bool center,screen,any;} TouchSample;
+typedef struct {u32 zones,f[2];bool center,screen,any;int key;} TouchSample;
 static TouchSample read_panel(int port,int top,int bottom){
     SceTouchData data={0};
-    TouchSample sample={0};
+    TouchSample sample={.key=-1};
     if(sceTouchPeek(port,&data,1)>0){
         for(unsigned i=0;i<data.reportNum&&i<SCE_TOUCH_MAX_REPORT;i++){
             int x=data.report[i].x,y=data.report[i].y;
@@ -261,6 +328,7 @@ static TouchSample read_panel(int port,int top,int bottom){
                 if(point && !(sample.f[0]&TOUCH_BITS))sample.f[0]|=point;
                 else if(point && !sample.f[1])sample.f[1]=point;
                 if(data.reportNum==1){
+                    sample.key=key_at(x/2,y/2);
                     sample.center=center_hit(x,y);
                     sample.screen=ds_screen_key(x,y);
                 }
@@ -309,6 +377,10 @@ int main(void) {
         return 1;
 
     UI u = {.a = CENTER, .b = 8u << 16, .prefs=load_prefs()};
+    LabelBank bank;
+    load_labels(&bank);
+    select_game(&u.labels,&bank);
+    bool labels_dirty=false, touched=false;
     PC saved=load_pc();
     u.saved=valid_pc(saved)&&saved.profile==u.prefs.ds;
     Hold clear_host={0};
@@ -437,9 +509,23 @@ int main(void) {
         bool start_tap=start_down&&!c.buttons;
         if(c.buttons!=SCE_CTRL_START)start_down=false;
         else if((pressed&SCE_CTRL_START)&&!short_combo)start_down=true;
-        if(!u.err&&(u.launch==1||u.menu)&&!exiting&&!short_combo)edit(&u,pressed);
+        bool editing=u.labels.open;
+        if (!u.err && (u.launch==1 || u.menu) && !exiting && !short_combo) {
+            if (editing) {
+                int tap=front.any && !touched ? front.key : -1;
+                labels_dirty |= edit_labels(&u.labels,&bank,u.prefs.item[LANGUAGE]==RUSSIAN,
+                                            pressed,start_tap,tap);
+                // The editor owns these presses, including the START release.
+                pressed=0;
+                start_tap=false;
+            } else if (pressed==SCE_CTRL_CIRCLE) {
+                u.labels.open=true;
+                u.labels.row=0;
+            } else edit(&u,pressed);
+        }
+        touched=front.any;
         u.saved=valid_pc(saved)&&saved.profile==u.prefs.ds;
-        if(!u.err && u.launch==1 && !u.menu && u.saved && pressed==SCE_CTRL_TRIANGLE)
+        if(!u.err && !u.labels.open && u.launch==1 && !u.menu && u.saved && pressed==SCE_CTRL_TRIANGLE)
             clearing=true;
         if(u.err || u.launch!=1 || !u.saved || c.buttons!=SCE_CTRL_TRIANGLE)clearing=false;
         if(held_for(&clear_host,clearing,t,1500000u)){
@@ -463,7 +549,7 @@ int main(void) {
             paint = 0;
         }
         if(!u.err&&start_tap){
-            if(!store_prefs(u.prefs)){
+            if(!store_settings(u.prefs,&bank,labels_dirty)){
                 u.record_error=true;
             }else{
                 u.launch=2;
@@ -476,18 +562,25 @@ int main(void) {
 #else
         bool wake=false;
         bool restart=!u.err&&u.launch==1&&start_tap;
+        if (restart && labels_dirty && !store_settings(u.prefs,&bank,true)) {
+            restart=false;
+            u.record_error=true;
+        }
         bool cancel=false,new_search=false;
         bool waiting=!u.err&&!u.launch&&!u.menu&&!exiting&&!short_combo&&
                      !swallow&&!(u.st&LIVE)&&!display.dark;
         if(!u.err&&!u.launch&&short_combo){
             if(display.dark)wake=true;
+            else if(editing) u.labels.open=u.labels.typing=false;
             else u.menu=!u.menu;
+            if (!u.menu) stats=0; // Refresh DS4 feedback immediately on resume.
             swallow=true;
             confirm=false;
             paint=0;
         }else if(!u.err&&u.menu&&!exiting){
             if(start_tap){
                 u.menu=false;
+                stats=0;
                 swallow=true;
                 paint=0;
             }else if(pressed&SCE_CTRL_TRIANGLE)cancel=true;
@@ -509,7 +602,7 @@ int main(void) {
                 // forgets the PC or changes profile before leaving settings.
                 session_started=false;
                 u.record_error=!wrote;
-                if(cancel&&!store_prefs(u.prefs))u.record_error=true;
+                if(cancel&&!store_settings(u.prefs,&bank,labels_dirty))u.record_error=true;
                 u.rejoin=false;u.dial=0;u.dial_code=0;
                 u.launch=1;
                 u.st=u.ready=0;
@@ -754,8 +847,9 @@ int main(void) {
         }
     }
 #endif
-    if(!u.err&&(!store_prefs(u.prefs)||u.record_error)){
+    if(!u.err&&(!store_settings(u.prefs,&bank,labels_dirty)||u.record_error)){
         u.record_error=true;
+        u.labels.open=false;
         u.menu=true;
 #ifndef LAUNCHER
         if(screen_owned)

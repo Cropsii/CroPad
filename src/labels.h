@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "settings.h"
+
+// The first four entries use the same order as masks[] and the touch preferences.
+enum { LABEL_L2, LABEL_R2, LABEL_L3, LABEL_R3, LABEL_L, LABEL_R, LABEL_BUTTONS };
+enum { ICON_NONE, ICON_BOLT, ICON_BOMB, ICON_HEART, ICON_TARGET, ICON_SHIELD,
+       ICON_KEY, ICON_CARD, ICON_SWORD, ICON_COUNT };
+enum { GAME_SLOTS=6, LABEL_LENGTH=12, KEY_COLS=11, KEY_ROWS=4 };
+typedef struct { char s[2*LABEL_LENGTH+1]; } Caption;
+typedef struct {
+    Caption name, action[LABEL_BUTTONS];
+    u8 icon[LABEL_BUTTONS];
+    u8 active_item; // Localized starter caption, replaced when the user types one.
+} GameLabels;
+typedef struct { u8 slot; GameLabels games[GAME_SLOTS]; } LabelBank;
+static const LabelBank initial_labels = {
+    .games = {{.name={"Isaac"}, .icon={[LABEL_L2]=ICON_BOLT}, .active_item=1}}
+};
+
+// The painter receives only a snapshot of the selected slot, never the editable bank.
+typedef struct {
+    GameLabels game;
+    Caption draft;
+    u8 slot, row, cursor;
+    bool open, typing, russian, uppercase;
+} LabelView;
+
+static inline void select_game(LabelView *v, const LabelBank *bank) {
+    v->slot = bank->slot;
+    // While off, preview the first slot without enabling it.
+    v->game = bank->games[v->slot ? v->slot-1 : 0];
+}
+static inline const char *action_text(const GameLabels *game, int button, bool ru) {
+    if (button==LABEL_L2 && game->active_item) return ru ? "Активка" : "Active item";
+    return game->action[button].s;
+}
+// Restrict stored text to the two alphabets and punctuation in the font atlas.
+static inline int caption_length(const Caption *caption) {
+    const u8 *p = (const u8 *)caption->s;
+    for (int n=0; n<=LABEL_LENGTH; n++) {
+        unsigned c=*p++;
+        if (!c) return n;
+        if (n==LABEL_LENGTH) break;
+        if (c>=32 && c<=126) continue;
+        if (c!=0xd0 && c!=0xd1) return -1;
+        unsigned d=*p++;
+        if (c==0xd0 ? (d!=0x81 && (d<0x90 || d>0xbf)) : (d!=0x91 && (d<0x80 || d>0x8f)))
+            return -1;
+    }
+    return -1;
+}
+static inline void caption_key(int index, bool russian, bool upper, char out[3]) {
+    const char *letters = russian ?
+        (upper ? "ЙЦУКЕНГШЩЗХФЫВАПРОЛДЖЭЯЧСМИТЬБЮЁЪ" : "йцукенгшщзхфывапролджэячсмитьбюёъ") :
+        (upper ? "QWERTYUIOP-ASDFGHJKL:!ZXCVBNM.,/?" : "qwertyuiop-asdfghjkl:!zxcvbnm.,/?");
+    if (index >= 33) {
+        letters = "1234567890 ";
+        index -= 33;
+        russian = false;
+    }
+    int bytes = russian ? 2 : 1;
+    memcpy(out,letters+index*bytes,bytes);
+    out[bytes]=0;
+}
+static inline void type_key(LabelView *v) {
+    int length=caption_length(&v->draft);
+    if (length<0 || length>=LABEL_LENGTH) return;
+    char c[3];
+    caption_key(v->cursor,v->russian,v->uppercase,c);
+    if (!length && c[0]==' ') return;
+    strcpy(v->draft.s+strlen(v->draft.s),c);
+    if (!length) v->uppercase=false;
+}
+static inline void erase_key(LabelView *v) {
+    size_t i=strlen(v->draft.s);
+    if (!i) return;
+    do { i--; } while (i && ((u8)v->draft.s[i]&0xc0)==0x80);
+    memset(v->draft.s+i,0,sizeof v->draft.s-i);
+    if (!i) v->uppercase=true;
+}
+
+enum { KEY_X=40, KEY_Y=160, KEY_W=80, KEY_H=68 };
+static inline int key_at(int x, int y) {
+    x-=KEY_X; y-=KEY_Y;
+    if (x<0 || x>=KEY_COLS*KEY_W || y<0 || y>=KEY_ROWS*KEY_H) return -1;
+    return y/KEY_H*KEY_COLS+x/KEY_W;
+}

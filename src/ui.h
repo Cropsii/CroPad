@@ -6,12 +6,14 @@
 #include "file_issue.h"
 #include "settings.h"
 #include "sampling.h"
+#include "labels.h"
 
 typedef struct {
     int launch,st,err,scan,tx,counts,battery,ready,remaining;
     u32 b,a,hold,fw,nid,actual_fw;
     FileIssue io;
     Prefs prefs;
+    LabelView labels;
     Rates rates;
     u32 finger[2],feedback;
     bool sensor_error,saved,rejoin;
@@ -185,11 +187,18 @@ static void exit_hint(int x, bool ru, bool menu) {
         tr(ru,"Hold to exit","Удержать для выхода");
     text(x+182,509,small,ALIGN_LEFT,DIM,action);
 }
+#include "label_ui.h"
+
 static void settings_view(UI u) {
+    if (u.labels.open) { label_editor(&u); return; }
     bool ru = u.prefs.item[LANGUAGE] == RUSSIAN;
     header(u);
     text(32,102,small,ALIGN_LEFT,DIM,tr(ru,"SETTINGS","НАСТРОЙКИ"));
+    const char *label_menu=tr(ru,"Game labels","Подписи");
+    face(432-width(small,label_menu)-18,102,1,8,GOLD,BG);
+    text(432,102,small,ALIGN_RIGHT,GOLD,label_menu);
     text(500,102,small,ALIGN_LEFT,DIM,tr(ru,"INPUT TEST","ПРОВЕРКА КНОПОК"));
+    if (u.labels.slot) text(930,102,small,ALIGN_RIGHT,GOLD,slot_name(&u.labels,ru));
     rect(466,96,1,372,LINE);
     for (int i = 0; i < NROWS; i++) {
         int y = 139+i*36+(i>=DEAD ? 12 : 0)+(i>=LANGUAGE ? 12 : 0);
@@ -242,6 +251,10 @@ static void game_zone(UI u, int i) {
     u32 bg = pressed ? GOLD : disabled ? BG : PANEL;
     u32 fg = pressed ? BG : disabled ? EDGE : INK;
     box(x,y,300,174,8,bg);
+    if (u.labels.slot) {
+        zone_caption(u.prefs,&u.labels.game,i,x,y,pressed);
+        return;
+    }
     // Outer corner marks distinguish the touch targets from the physical buttons.
     int dx = i%2 ? -1 : 1, dy = i/2 ? -1 : 1;
     int cx = x+(dx>0 ? 17 : 282), cy = y+(dy>0 ? 17 : 156);
@@ -262,7 +275,8 @@ static void game_status(UI u, bool ru) {
         text(480,119,title,ALIGN_CENTER,WARN,tr(ru,"Paused","Пауза"));
         return;
     }
-    text(480,84,small,ALIGN_CENTER,DIM,tr(ru,"POLLING RATE","ЧАСТОТА ОПРОСА"));
+    text(480,84,small,ALIGN_CENTER,DIM,u.labels.slot ? slot_name(&u.labels,ru) :
+         tr(ru,"POLLING RATE","ЧАСТОТА ОПРОСА"));
     snprintf(s,sizeof s,tr(ru,"%u Hz","%u Гц"),(unsigned)u.rates.reads);
     text(480,118,title,ALIGN_CENTER,GOLD,u.rates.valid ? s : value(u.prefs,RATE));
     if (u.rates.valid) {
@@ -307,12 +321,18 @@ static void game(UI u) {
     bool ru = u.prefs.item[LANGUAGE] == RUSSIAN;
     for (int i = 0; i < 4; i++) game_zone(u,i);
     game_status(u,ru);
-    stick(92,272,46,u.a,u.a>>8);
-    stick(868,272,46,u.a>>16,u.a>>24);
-    buttons_view(u.b,232,728,272,false);
+    int y=u.labels.slot ? 289 : 272;
+    if (u.labels.slot) {
+        shoulder_caption(&u.labels.game,LABEL_L,12,195,u.b&16,ru);
+        shoulder_caption(&u.labels.game,LABEL_R,648,195,u.b&32,ru);
+    }
+    stick(92,y,46,u.a,u.a>>8);
+    stick(868,y,46,u.a>>16,u.a>>24);
+    buttons_view(u.b,232,728,y,false);
     const char *names[] = {"L1","SELECT","START","R1"};
     const int mask[] = {16,256,512,32}, xs[] = {347,424,536,613}, ws[] = {46,90,90,46};
     for (int i = 0; i < 4; i++) {
+        if (u.labels.slot && (i==0 || i==3)) continue;
         bool on = (u.b & mask[i]) != 0;
         box(xs[i]-ws[i]/2,370,ws[i],34,5,on ? GOLD : PANEL);
         text(xs[i],387,small,ALIGN_CENTER,on ? BG : DIM,names[i]);
