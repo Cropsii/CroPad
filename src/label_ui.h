@@ -106,7 +106,7 @@ static void keyboard_view(const LabelView *v,bool ru) {
     text(61,110,body,ALIGN_LEFT,DIM,v->row ? label_button(v->row-1) : tr(ru,"Game","Игра"));
     text(160,110,title,ALIGN_LEFT,INK,v->draft.s);
     rect(162+width(title,v->draft.s),96,3,29,GOLD);
-    char count[16];
+    char count[32];
     snprintf(count,sizeof count,"%d / %d",caption_length(&v->draft),LABEL_LENGTH);
     text(897,110,body,ALIGN_RIGHT,DIM,count);
     for (int i=0;i<KEY_ROWS*KEY_COLS;i++) {
