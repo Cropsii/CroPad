@@ -1,125 +1,134 @@
 # CroPad
 
-**Turn your PS Vita into a wireless Bluetooth gamepad.**
+Use your **PS Vita as a Bluetooth gamepad for Windows**. CroPad uses the Vita's built-in Bluetooth Classic radio. You don't need Wi-Fi, a dongle on the Vita or a companion app on your PC.
 
-[Русский](README.ru.md) · [Installation](#installation) · [Controls](#controls) · [Compatibility](#compatibility) · [Building](#building)
+**[Download CroPad.vpk](https://github.com/Cropsii/CroPad/releases/latest/download/CroPad.vpk)** · [Release notes](https://github.com/Cropsii/CroPad/releases/latest) · [SHA256SUMS](https://github.com/Cropsii/CroPad/releases/latest/download/SHA256SUMS) · [Русский](README.ru.md)
 
-CroPad is experimental homebrew for a modified retail PS Vita running actual firmware 3.65. It uses the console's Bluetooth Classic radio to act as a HID gamepad. No Wi-Fi connection, external dongle on the Vita, or companion PC application is required.
+[Installation](#installation) · [Pair with Windows](#first-connection-on-windows) · [Game labels](#game-labels) · [Controls](#controls) · [Troubleshooting](#troubleshooting) · [Building](#building)
 
-![CroPad settings, rendered from the application](docs/images/known.png)
+**Requires a modified PS Vita running actual firmware 3.65**, HENkaku/taiHEN and VitaShell. CroPad uses an experimental kernel module. Save your progress before connecting because Bluetooth failures and system crashes are possible.
 
-*Settings preview rendered with simulated input.*
+| Settings and input test | Game screen with custom labels |
+| --- | --- |
+| ![Settings and a live diagram of the Vita controls](docs/images/known.png) | ![Isaac example with Active item on L2 and a separate L button](docs/images/isaac.png) |
 
-**Language** — Select **Language / Язык** in settings or the in-game menu. Press Left, Right or X to switch immediately. From the first row, press Up once to reach it. New installations start in English. Older settings files open in Russian. Square resets controller settings and keeps your language. Your choice is saved when you connect, disconnect or exit normally.
+*All previews are rendered from the app with simulated input.*
 
 ## Features
 
-- Standard Bluetooth HID and an experimental DualShock 4-compatible report profile.
-- Two sticks, physical buttons and configurable touch zones for L2/R2/L3/R3.
-- DS4 profile with motion data, touchpad reports and host lightbar color display.
-- Saved host address, reconnect by START, and bounded Bluetooth transmit recovery.
-- Selectable input polling targets of 125, 250 and 500 Hz. These are polling targets, not end-to-end latency measurements.
-- Optional display blanking, automatic screen timer and in-game settings.
-- No permanent kernel plugin registration.
-
-## Compatibility
-
-| Environment | Status |
-| --- | --- |
-| Modified PS Vita, actual firmware 3.65, Windows PC | Developer's device tested successfully, including reconnect in the user's setup |
-| Other Vita units, Bluetooth adapters or firmware versions | No confirmed compatibility |
-| macOS, Linux, Android, iOS, PS4, PS5, Switch, Xbox | No confirmed compatibility |
-
-The DS4 report profile does not establish support for connecting to a PlayStation console. A game requiring XInput may need Steam Input or another host-side mapper. Individual games, motion and touchpad handling have not been independently verified.
-
-## Installation
-
-1. Confirm that your Vita actually runs **3.65** with a working homebrew environment (HENkaku/taiHEN and VitaShell). A spoofed firmware number is insufficient.
-2. Save your games, shut down any older CroPad session by holding SELECT + START, and reboot the Vita. Enable Bluetooth in the system settings and disconnect other Bluetooth accessories. Disable conflicting Bluetooth controller plugins before use.
-3. Download **CroPad.vpk** from the [Releases](https://github.com/Cropsii/CroPad/releases). Transfer it to your Vita via VitaShell USB or FTP. Either accessible storage volume (such as `ux0:data/` or `uma0:VPK/`) can hold the installer.
-4. Open the VPK in VitaShell and confirm installation. Upgrading over an earlier CroPad installation is supported. Do not edit taiHEN configuration or install a separate kernel plugin for CroPad.
-5. Launch CroPad from LiveArea.
-
-**Kernel module warning.** This is experimental software. Bluetooth failures or system crashes are possible. Save your work first and do not manually delete crash/session guard files to force another launch.
-
-## First connection on Windows
-
-1. In CroPad settings, press R to choose normal HID or DS4. Keep the same profile when reconnecting. Use the D-pad to select settings and left/right or X to change values.
-2. Press and release START to begin discovery (up to 90 seconds).
-3. Open Windows Settings > Bluetooth & devices > Add device > Bluetooth. Select PlayStation Vita when it appears. Follow Windows pairing prompts. Ignore the PAN network connection.
-4. When Vita shows that the gamepad is ready, press and release X to confirm your own computer.
-5. Press Win + R on Windows, enter `joy.cpl`, open the controller's properties and check the sticks and buttons.
-
-![CroPad live gamepad screen](docs/images/game.png)
-
-*Live interface preview with simulated input and rates.*
-
-## Reconnect
-
-Use SELECT + START (hold for about 1.1 seconds) to exit cleanly so the host address is saved. Alternatively, open the in-game menu with a short SELECT + START press and choose Triangle to end the session and return to settings.
-
-Next time, turn Bluetooth on in Windows, choose the saved profile and press START on Vita. The saved-host screen reads “My PC”. Successful reconnect sends a neutral report before live input. Existing Windows pairing should remain intact. Press X to retry if needed. Square requests a fresh discovery. Holding Triangle for 1.5 seconds in settings forgets CroPad's saved address without deleting the operating system's pairing.
-
-![Saved host reconnect preview](docs/images/reconnect.png)
-
-v1.4.1 handles temporary transmit queue overflow with progressive backoff and slower reporting during recovery. L2CAP resource refusal code 4 gets two bounded retries. Persistent failures still end the session.
+- Standard Bluetooth HID or an experimental DualShock 4 profile with motion, touchpad input and lightbar color display.
+- Independent front and rear touch assignments for L2, R2, L3 and R3.
+- [Six sets of game labels](#game-labels) with custom text and icons, introduced in [v1.6.0](docs/releases/v1.6.0.md).
+- Reconnect to a saved PC with START. Open settings during play without disconnecting.
+- English and Russian menus, a screen timer and selectable polling targets of 125, 250 or 500 Hz.
 
 ## Game labels
 
-Press **Circle** in settings to open **Game labels**. During play, tap SELECT + START first. Press **X** on the Off screen to try the editable Isaac example. The lightning bolt marks L2 as **Active item**. The physical L button appears separately as L / L1.
+**Try the Isaac example.** In settings, press **○** to open **Game labels**. With labels off, press **×** to select the first slot. Press **○** to go back, then **START** to connect or resume. A lightning bolt marks **Active item** on L2. The physical L button has its own row marked **L / L1**.
 
-![In-game L2 example](docs/images/isaac.png)
+![Game label editor with the L2 action selected and a preview on the right](docs/images/labels.png)
 
-- **L / R** switches between six games and Off. Up and Down select the game name or a button. Each game has its own labels for L, R, L2, R2, L3 and R3.
-- **Left / Right** chooses an icon. **Square** clears the selected button's text and icon.
-- **X** opens the keyboard. Tap letters or use the D-pad and X. **L** changes case, **R** switches alphabets and **Square** erases one character. Press **START** to accept up to 12 characters or **Circle** to cancel.
-- **Circle** returns to settings. Press **START** to connect or resume.
+Choose the game manually. The labels change what you see on the Vita. Button assignments in the game stay the same. To edit during play, tap **SELECT + START** first. CroPad pauses controller input while the menu is open.
 
-Game selection is manual. Labels are visual reminders and leave controller input unchanged. CroPad saves the selected game and edits to `ux0:data/CroPad.labels` when you connect, disconnect or exit normally.
+| In the label editor | Action |
+| --- | --- |
+| L / R | Cycle through six games and Off. Turning labels off keeps your edits. |
+| Up / Down | Select the game name or a button (L, R, L2, R2, L3, R3). |
+| Left / Right | Choose one of eight icons or leave the icon blank. |
+| × | Edit the selected name or label. |
+| □ | Clear the selected button's text and icon. |
+| ○ | Return to settings. |
+
+**Typing.** CroPad has its own on-screen keyboard. Tap letters or use the D-pad and **×**. **L** changes case, **R** switches between English and Russian, and **□** deletes one character. Press **START** to accept up to 12 characters or **○** to cancel. You can use text, an icon or both.
+
+## Compatibility
+
+The project owner has tested pairing and reconnecting on one modified Vita running 3.65 with Windows. Other Vita units, adapters, firmware versions and host platforms remain unverified. A spoofed firmware number is insufficient. The DS4 profile does not establish support for PlayStation consoles. Games that require XInput may need Steam Input or another controller mapper.
+
+## Installation
+
+1. If CroPad is running, hold **SELECT + START** to exit. Restart the Vita before upgrading.
+2. Enable Bluetooth in Vita settings. Disconnect other Bluetooth accessories and disable conflicting controller plugins.
+3. Transfer [CroPad.vpk](https://github.com/Cropsii/CroPad/releases/latest/download/CroPad.vpk) over USB or FTP to a folder such as `ux0:data/` or `uma0:VPK/`.
+4. Open the VPK in VitaShell and confirm installation. You can install over a previous version. CroPad needs no separate kernel plugin or taiHEN configuration changes.
+5. Launch CroPad from LiveArea. If you see **Previous session interrupted**, follow the [recovery steps](#troubleshooting).
+
+**Language.** New installations start in English. From the first settings row, press Up once to reach **Language / Язык**. Press Left, Right or **×** to switch immediately. Settings files from before v1.5.0 open in Russian.
+
+## First connection on Windows
+
+1. Press **R** in CroPad settings to select **HID** or **DS4**. Start with HID if you're unsure.
+2. Press and release **START**. The Vita stays discoverable for up to 90 seconds.
+3. In Windows, open **Settings → Bluetooth & devices → Add device → Bluetooth**. Select **PlayStation Vita** and follow the pairing prompts. Skip the PAN network connection.
+4. When CroPad shows **Gamepad ready**, press and release **×** to confirm your own PC.
+5. On Windows, press **Win + R**, run `joy.cpl` and open the controller's properties to test buttons and sticks.
+
+## Reconnect
+
+To save your PC, hold **SELECT + START** for about 1.1 seconds to exit, or tap the same combination and press **△** in the menu to disconnect.
+
+Next time, turn on Bluetooth on your PC, select the same HID or DS4 profile and press **START** when you see **My PC**. Release the buttons and center the sticks. If the connection fails, press **×** to retry or **□** to start a new search.
+
+To forget the saved PC, hold **△** for 1.5 seconds in settings before connecting. Windows keeps its pairing.
 
 ## Controls
 
-| Vita action | Result |
+| Vita control | In play |
 | --- | --- |
-| Physical D-pad, face buttons, L/R, sticks | Normal controller input |
-| Upper left/right touch corners | L2 / R2 |
-| Lower left/right touch corners | L3 / R3 |
-| SELECT / START separately | Select / Start (Share / Options in DS4 mode) |
-| Short SELECT + START | Wake display or toggle the in-game menu |
+| Physical L / R | L1 / R1 |
+| Upper left / right touch corners | L2 / R2 |
+| Lower left / right touch corners | L3 / R3 |
+| D-pad, face buttons and sticks | Normal controller input |
+| SELECT or START separately | Select or Start in HID, Share or Options in DS4 |
+| Tap SELECT + START | Wake the display or toggle the in-game menu |
+| START in the in-game menu | Resume play |
+| △ in the in-game menu | Disconnect and return to settings |
 | Hold SELECT + START | Exit cleanly |
-| In-game menu START | Resume input |
-| In-game menu Triangle | End session and return to settings |
-| Hold front center in HID, or bottom center control in DS4 | Toggle display state |
+| Hold the center in HID or the bottom center control in DS4 | Toggle the display |
 
-All four additional buttons can be individually assigned to the rear panel, front screen, both or neither. Rear is the default. In DS4 mode use the on-screen PS and click controls; the physical PS button remains reserved by the Vita system. Enable motion with L in DS4 settings before connecting. The status “DS4 Full” reflects extended report negotiation; it is not proof of game support. Physical rumble is unavailable.
+**Touch zones.** All four default to the rear panel. In settings, select a row with Up or Down and change it with Left, Right or **×**. Choose Rear, Front, Both or Off. **□** in the main settings resets controls while keeping your language and game labels.
 
-![DS4 profile preview](docs/images/ds4.png)
+**DS4.** Press **L** in DS4 settings to toggle motion. Use the on-screen PS and Click buttons. The Vita reserves its physical PS button. **DS4 Full** means the host requested extended reports. Motion and touchpad support vary by game. Physical rumble is unavailable.
 
-*Simulated DS4 touch and color output.*
+| HID | DualShock 4 |
+| --- | --- |
+| ![HID controls and polling indicators](docs/images/game.png) | ![DS4 touchpad, lightbar and on-screen buttons](docs/images/ds4.png) |
 
 ## Troubleshooting
 
-| Symptom | Action |
+| Symptom | What to do |
 | --- | --- |
-| Installation error or interrupted download | Download the release VPK again, check SHA256SUMS and transfer the intact file. Install via VitaShell. |
-| Windows lists Vita as a network device, nothing in joy.cpl | Do not connect PAN. Retry discovery from CroPad, confirm X when ready, check joy.cpl. |
-| Reconnect fails | Keep the saved profile and Windows pairing, wait briefly and press X. Use Square for discovery if that fails. |
-| Bluetooth queue overflows or inputs lag | Try the 250 or 125 Hz polling preset. Reduce wireless interference. |
-| Profile changed | Windows may need to remove only the old Vita pairing and discover it again to refresh the HID descriptor. |
-| Black display | Short SELECT + START wakes it. Try black-frame mode if display power-off affects touch. |
-| Crash / previous session interrupted | Restart your Vita after a crash. On the interrupted session screen, hold **X for 2 seconds** to return to settings, then press START to connect. Your settings and saved PC are preserved. No file management is needed. |
+| Previous session interrupted | After a crash, restart your Vita first. Hold **× for 2 seconds** on the warning screen, then press **START** in settings. This keeps your settings and saved PC. No need to open a log or delete files. |
+| Installation fails | Download the VPK again, check [SHA256SUMS](https://github.com/Cropsii/CroPad/releases/latest/download/SHA256SUMS) and transfer the intact file. |
+| Windows only lists a network device | Skip PAN. Start a new search, confirm with **×** when ready and check `joy.cpl`. |
+| Reconnect fails after switching HID / DS4 | Try the saved profile first. If needed, remove the old Vita pairing in Windows and pair again. |
+| Input lags or Bluetooth stalls | Try 250 or 125 Hz and reduce interference. The displayed rate measures reads on the Vita. End-to-end latency depends on the rest of the connection too. |
+| Black display | Tap **SELECT + START**. If powering off the display interrupts touch, choose **Black screen** in settings. |
 
-Log path is `ux0:data/CroPad-1.6.0.log` (fallback `uma0:data/`). Settings are stored in `ux0:data/CroPad.cfg`; the saved host is in `CroPad.host`. **Do not share CroPad.host**: it contains the Bluetooth address of your paired computer. Review any log for private information before sharing. Submit issues with firmware, controller profile, symptom and sanitized diagnostic details.
+### Files and privacy
+
+CroPad saves changes when you connect, disconnect or exit normally. After editing during play, disconnect or exit cleanly before closing the app.
+
+| File in `ux0:data/` | Contents |
+| --- | --- |
+| `CroPad.cfg` | Controls, language, display and controller profile |
+| `CroPad.labels` | Six games, their labels and icons, and the active slot |
+| `CroPad.host` | **Keep private.** Contains your PC's Bluetooth address. |
+| `CroPad-1.6.0.log` | Diagnostics. The fallback folder is `uma0:data/`. |
+
+When reporting a problem, include your firmware, profile and steps to reproduce it. Remove personal information from any logs you share.
 
 ## Automated builds
 
 [![Build CroPad](https://github.com/Cropsii/CroPad/actions/workflows/build.yml/badge.svg)](https://github.com/Cropsii/CroPad/actions/workflows/build.yml)
 
-Every push to main and pull request triggers a clean VitaSDK build and host tests. Download the VPK and checksums from the resulting [Actions artifact](https://github.com/Cropsii/CroPad/actions). A successful build from main also creates a GitHub release marked **Latest** for a new version, with the VPK and SHA256SUMS attached. Existing releases are kept unchanged. Set the next version in `src/version.h`, optionally add `docs/releases/vX.Y.Z.md` for release notes and push to main. No manual upload, commit of binaries or additional repository secret is needed.
+Pushes and pull requests to `main` run a VitaSDK build and host tests. [Actions](https://github.com/Cropsii/CroPad/actions) provides the VPK and checksums for each successful build. A new version on `main` also becomes the [latest release](https://github.com/Cropsii/CroPad/releases/latest). Existing releases stay unchanged.
+
+To publish, update `src/version.h`, optionally add `docs/releases/vX.Y.Z.md` and push to `main`. The workflow uses GitHub's built-in token.
 
 ## Building
 
-Use VitaSDK with taiHEN stubs, GNU Make, Python 3 and a host C compiler with ASan/UBSan for tests.
+Use VitaSDK with taiHEN stubs, GNU Make, Python 3 and a host C compiler with ASan/UBSan.
 
 ```sh
 export VITASDK=/path/to/vitasdk
@@ -128,9 +137,11 @@ make
 make test
 ```
 
-The VPK is produced in the project root. Host tests simulate the driver, Bluetooth traffic and input; they do not prove on-device compatibility or latency. The VPK is compiled from source on GitHub Actions and normalized into the same ZIP packaging format as the owner-tested 1.4.1 repack. The new CI-built binary still requires on-device testing. The illustrations come from the framebuffer renderer in `tests/preview.c`. Run `sh tools/livearea.sh` with Pillow installed to regenerate both languages and the Vita shell artwork. The bitmap fonts are bundled. To rebuild them, run `python3 tools/font.py /path/to/inter/static` with `Inter-SemiBold.ttf` and `Inter-Bold.ttf` in that directory.
+The VPK appears in the project root. Host tests simulate the driver, Bluetooth traffic and input. Hardware compatibility and latency still require testing on a Vita.
 
-For technical details in Russian see [docs/technical-ru.md](docs/technical-ru.md).
+Run `sh tools/livearea.sh` with Pillow installed to regenerate previews and LiveArea artwork from `tests/preview.c`. The bitmap fonts are bundled. To rebuild them, run `python3 tools/font.py /path/to/inter/static` with `Inter-SemiBold.ttf` and `Inter-Bold.ttf` in that directory.
+
+See the [technical notes in Russian](docs/technical-ru.md) for Bluetooth recovery, sampling and driver details.
 
 ## Credits and license
 
