@@ -55,6 +55,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/releases
       - uses: actions/download-artifact@v4
         with:
           name: CroPad-${{ needs.build.outputs.version }}-${{ github.run_number }}
@@ -71,6 +75,10 @@ jobs:
             echo "Release $tag already exists. This build remains available in Actions."
             exit 0
           fi
+          notes=(--generate-notes)
+          if [[ -s "docs/releases/$tag.md" ]]; then
+            notes=(--notes-file "docs/releases/$tag.md")
+          fi
           gh release create "$tag" dist/CroPad.vpk dist/SHA256SUMS \
             --repo "$GH_REPO" --target "$GITHUB_SHA" --title "CroPad $tag" \
-            --generate-notes --prerelease
+            --latest "${notes[@]}"

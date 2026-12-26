@@ -1,76 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <stdio.h>
-#include "pad.h"
+#include "graphics.h"
 #include "version.h"
 #include "file_issue.h"
-#include <string.h>
-#include "../assets/font.inc"
-static u32 screen[544][960];
-#define RGB(c) (0xff000000u | ((c & 255u) << 16) | (c & 0xff00u) | ((c >> 16) & 255u))
-#define BG RGB(0x091421)
-#define PANEL RGB(0x122338)
-#define LINE RGB(0x304660)
-#define INK RGB(0xe5f0ff)
-#define DIM RGB(0x9ab2cf)
-#define MINT RGB(0x64efce)
-#define WARN RGB(0xffbb75)
-static void rect(int x, int y, int w, int h, u32 c) {
-    if (x < 0 || y < 0 || x + w > 960 || y + h > 544)
-        return;
-    for (int i = y; i < y + h; i++)
-        for (int j = x; j < x + w; j++)
-            screen[i][j] = c;
-}
-static void dot(int x, int y, int r, u32 c) {
-    for (int i = -r; i <= r; i++)
-        for (int j = -r; j <= r; j++)
-            if (i * i + j * j <= r * r)
-                screen[y + i][x + j] = c;
-}
-static int glyph(const char **s) {
-    unsigned k = (unsigned char)*(*s)++;
-    if (k >= 192 && k < 224 && **s)
-        k = ((k & 31) << 6) | (*(*s)++ & 63);
-    if (k >= 1040 && k <= 1103)
-        return 95 + k - 1040;
-    if (k == 1025 || k == 1105)
-        return k == 1025 ? 159 : 160;
-    return k >= 32 && k <= 126 ? k - 32 : 31;
-}
-static void label(int x, int y, const char *str, u32 c, int scale, int center) {
-    if (center) {
-        const char *q = str;
-        int w = 0;
-        while (*q)
-            w += glyphs[glyph(&q)][0] * scale;
-        x -= w / 2;
-    }
-    while (*str) {
-        const u8 *g = glyphs[glyph(&str)];
-        for (int i = 0; i < 24; i++)
-            for (int j = 0; j < 24; j++) {
-                int a = g[1 + i * 24 + j];
-                if (!a)
-                    continue;
-                int u = x + j * scale, v = y + i * scale;
-                if (u < 0 || v < 0 || u + scale > 960 || v + scale > 544)
-                    continue;
-                u32 b = screen[v][u], out = 0xff000000;
-                for (int z = 0; z < 24; z += 8)
-                    out |= (u32)((((c >> z) & 255) * a + ((b >> z) & 255) * (255 - a)) / 255) << z;
-                rect(u, v, scale, scale, out);
-            }
-        x += g[0] * scale;
-    }
-}
-#define left(x, y, t, col) label(x, y, t, col, 1, 0)
-#define mid(x, y, t, col) label(x, y, t, col, 1, 1)
 #include "settings.h"
 #include "sampling.h"
-#define TEAL RGB(0x123e40)
-#define VIOLET RGB(0xbdaaff)
-#define LILAC RGB(0x29294a)
+
 typedef struct {
     int launch,st,err,scan,tx,counts,battery,ready,remaining;
     u32 b,a,hold,fw,nid,actual_fw;
@@ -83,286 +19,468 @@ typedef struct {
     int row;
     bool menu,no_front,no_back,record_error;
 } UI;
-static void box(int x,int y,int w,int h,int r,u32 c){
-    rect(x+r,y,w-2*r,h,c);rect(x,y+r,w,h-2*r,c);
-    dot(x+r,y+r,r,c);dot(x+w-r-1,y+r,r,c);
-    dot(x+r,y+h-r-1,r,c);dot(x+w-r-1,y+h-r-1,r,c);
+
+static const char *tr(bool ru, const char *en, const char *rus) {
+    return ru ? rus : en;
 }
-static void stick(int x,int y,u8 a,u8 b){
-    dot(x,y,38,LINE);dot(x,y,36,BG);
-    rect(x-33,y,67,1,LINE);rect(x,y-33,1,67,LINE);
-    dot(x+((int)a-128)*24/128,y+((int)b-128)*24/128,10,
-        a==128&&b==128?DIM:MINT);
-}
-static const char *names[]={"L2","R2","L3","R3","Мёртвая зона","Гасить через","Режим экрана","Частота опроса"};
-static const char *sides[]={"Сзади","Экран","Обе","Выкл."};
-static const char *value(Prefs p,int i){
-    static const char *dead[]={"0%","5%","9%","14%","19%"};
-    static const char *time[]={"Вручную","15 сек","30 сек","60 сек"};
-    static const char *rate[]={"500 Гц","250 Гц","125 Гц"};
-    int n=p.item[i];
-    if(i==RATE)return rate[n];
-    return i<4?sides[n]:i==DEAD?dead[n]:i==TIMER?time[n]:n?"Чёрный фон":"Отключение";
-}
-static void header(UI u){
-    char text[36];
-    box(28,21,49,42,12,MINT);
-    rect(35,40,16,5,BG);rect(41,34,5,17,BG);
-    dot(60,46,3,BG);dot(67,38,3,BG);
-    label(92,16,"CroPad",INK,2,0);
-    left(252,31,CROPAD_VERSION,DIM);
-    if(!u.err){
-        bool select=u.launch==1&&!u.menu;
-        box(345,22,214,40,12,u.prefs.ds?LILAC:TEAL);
-        mid(452,30,select?(u.prefs.ds?"R   Профиль   DS4":"R   Профиль   HID"):
-            u.prefs.ds?"DualShock 4":"Bluetooth HID",u.prefs.ds?VIOLET:MINT);
-        if(u.prefs.ds && (select||u.menu))
-            mid(680,30,u.prefs.gyro?"L   Гиро   Вкл.":"L   Гиро   Выкл.",u.prefs.gyro?MINT:DIM);
+static const char *const zone_names[] = {"L2", "R2", "L3", "R3"};
+static const char *row_name(bool ru, int i) {
+    switch (i) {
+    case DEAD: return tr(ru,"Stick deadzone","Мёртвая зона");
+    case TIMER: return tr(ru,"Screen timeout","Гасить через");
+    case BLACK: return tr(ru,"Screen mode","Режим экрана");
+    case RATE: return tr(ru,"Polling rate","Частота опроса");
+    case LANGUAGE: return "Language / Язык";
+    default: return zone_names[i];
     }
-    if(u.battery>=0&&u.battery<=100){
-        snprintf(text,sizeof text,"%d%%",u.battery);
-        mid(835,30,text,INK);
-        box(880,32,45,21,5,LINE);rect(926,38,4,9,LINE);
-        rect(884,36,37*u.battery/100,13,u.battery<16?WARN:MINT);
+}
+static const char *value(Prefs p, int i) {
+    static const char *const sides[][4] = {
+        {"Rear","Front","Both","Off"}, {"Сзади","Экран","Обе","Выкл."}
+    };
+    static const char *const dead[] = {"0%","5%","9%","14%","19%"};
+    static const char *const times[][4] = {
+        {"Manual","15 sec","30 sec","60 sec"}, {"Вручную","15 сек","30 сек","60 сек"}
+    };
+    static const char *const rates[][3] = {
+        {"500 Hz","250 Hz","125 Hz"}, {"500 Гц","250 Гц","125 Гц"}
+    };
+    bool ru = p.item[LANGUAGE] == RUSSIAN;
+    int n = p.item[i];
+    switch (i) {
+    case DEAD: return dead[n];
+    case TIMER: return times[ru][n];
+    case BLACK: return n ? tr(ru,"Black screen","Чёрный фон") : tr(ru,"Power off","Отключение");
+    case RATE: return rates[ru][n];
+    case LANGUAGE: return tr(ru,"English","Русский");
+    default: return sides[ru][n];
     }
-    rect(28,82,904,1,LINE);
 }
-static void tile(UI u,int i,int x,int y,int w,int h,bool big){
-    int mode=u.prefs.item[i];
-    bool pressed=(u.b&masks[i])!=0;
-    u32 tint=mode==FRONT?VIOLET:mode==NONE?DIM:MINT;
-    u32 bg=mode==FRONT?LILAC:mode==NONE?PANEL:TEAL;
-    box(x,y,w,h,16,pressed?tint:bg);
-    label(x+w/2,y+h/2-(big?39:28),names[i],pressed?BG:mode==NONE?DIM:INK,big?2:1,1);
-    mid(x+w/2,y+h/2+(big?15:0),sides[mode],pressed?BG:tint);
+
+static void key(int x, int y, int w, const char *name, u32 c) {
+    box(x,y-13,w,27,5,c);
+    text(x+w/2,y,small,ALIGN_CENTER,BG,name);
 }
-static void settings_view(UI u){
+static void battery(int right, int y, int percent) {
+    if (percent < 0 || percent > 100) return;
+    char s[8];
+    snprintf(s,sizeof s,"%d%%",percent);
+    text(right-48,y,small,ALIGN_RIGHT,INK,s);
+    u32 color = percent < 16 ? WARN : INK;
+    box(right-37,y-8,33,17,3,color);
+    rect(right-35,y-6,29,13,BG);
+    rect(right-33,y-4,25*percent/100,9,color);
+    rect(right-3,y-3,3,7,color);
+}
+static void header(UI u) {
+    bool ru = u.prefs.item[LANGUAGE] == RUSSIAN;
+    mark(30,22,4,GOLD);
+    text(74,35,title,ALIGN_LEFT,INK,"CroPad");
+    text(201,40,small,ALIGN_LEFT,DIM,CROPAD_VERSION);
+    if (!u.err) {
+        bool editing = u.launch == 1 && !u.menu;
+        if (editing) key(339,36,29,"R",INK);
+        text(380,36,body,ALIGN_LEFT,DIM,tr(ru,"Profile","Профиль"));
+        text(480,36,body,ALIGN_LEFT,INK,u.prefs.ds ? "DS4" : "HID");
+        if (u.prefs.ds && (editing || u.menu)) {
+            key(595,36,29,"L",INK);
+            text(636,36,body,ALIGN_LEFT,DIM,tr(ru,"Gyro","Гиро"));
+            text(698,36,body,ALIGN_LEFT,u.prefs.gyro ? GOLD : INK,
+                 u.prefs.gyro ? tr(ru,"On","Вкл.") : tr(ru,"Off","Выкл."));
+        }
+    }
+    battery(929,36,u.battery);
+    rect(30,72,900,1,LINE);
+}
+static void chevron(int x, int y, int dir, u32 color) {
+    stroke(x,y,-dir*5,-6,1,color);
+    stroke(x,y,-dir*5,6,1,color);
+}
+static void stick(int x, int y, int radius, u8 a, u8 b) {
+    bool active = a != 128 || b != 128;
+    int size = radius/2, travel = radius-size;
+    int dx = ((int)a-128)*travel/128, dy = ((int)b-128)*travel/128;
+    dot(x,y,radius,EDGE);
+    dot(x,y,radius-2,BLACK_INK);
+    rect(x-radius+3,y,2*radius-5,1,LINE);
+    rect(x,y-radius+3,1,2*radius-5,LINE);
+    dot(x+dx,y+dy,size,active ? GOLD : DIM);
+    dot(x+dx,y+dy,size-2,active ? GOLD : LINE);
+}
+static void face(int x, int y, int i, int r, u32 fg, u32 bg) {
+    if (i == 0) {
+        stroke(x,y-r,-r,2*r-1,1,fg);
+        stroke(x,y-r,r,2*r-1,1,fg);
+        rect(x-r,y+r-2,2*r+1,2,fg);
+    } else if (i == 1) {
+        dot(x,y,r,fg);
+        dot(x,y,r-2,bg);
+    } else if (i == 2) {
+        stroke(x-r+1,y-r+1,2*r-2,2*r-2,1,fg);
+        stroke(x+r-1,y-r+1,2-2*r,2*r-2,1,fg);
+    } else {
+        rect(x-r,y-r,2*r+1,2*r+1,fg);
+        rect(x-r+2,y-r+2,2*r-3,2*r-3,bg);
+    }
+}
+static void buttons_view(u32 b, int lx, int rx, int y, bool compact) {
+    const int dx[] = {0,1,0,-1}, dy[] = {-1,0,1,0}, bits[] = {8,2,1,4};
+    const u32 colors[] = {RGB(0x71d9b7),RGB(0xff8989),RGB(0x85baff),RGB(0xe9a4cf)};
+    int hat = (b>>16)&15, step = compact ? 19 : 39, r = compact ? 7 : 15;
+    for (int i = 0; i < 4; i++) {
+        int x = lx + dx[i]*step, cy = y + dy[i]*step;
+        bool on = hat < 8 && ((hat+9-2*i)%8)<3;
+        box(x-r,cy-r,2*r+1,2*r+1,3,on ? GOLD : LINE);
+        for (int k = 0; k < r/2; k++) {
+            int shift = r/4-k;
+            if (i%2) rect(x+shift*dx[i],cy-k,2,2*k+1,on ? BG : DIM);
+            else rect(x-k,cy+shift*dy[i],2*k+1,2,on ? BG : DIM);
+        }
+        x = rx + dx[i]*step;
+        on = (b & bits[i]) != 0;
+        u32 bg = on ? colors[i] : BLACK_INK;
+        dot(x,cy,r+2,bg);
+        face(x,cy,i,compact ? 5 : 9,on ? BG : colors[i],bg);
+    }
+}
+
+// Scaled console view. The inset screen mirrors the four touch assignments.
+static void console_view(UI u) {
+    int x = 499, y = 163;
+    for (int i = 0; i < 2; i++) {
+        int sx = x+24+i*314;
+        box(sx,y-8,70,24,11,EDGE);
+        box(sx+2,y-6,66,21,9,u.b & (16<<i) ? GOLD : LINE);
+    }
+    box(x,y,432,192,78,EDGE);
+    box(x+2,y+2,428,188,76,BLACK_INK);
+    box(x+6,y+6,420,180,72,LINE);
+    box(x+7,y+7,418,178,71,PANEL);
+    box(x+86,y+10,260,172,8,BLACK_INK);
+    dot(x+353,y+17,5,BLACK_INK);
+    dot(x+353,y+17,2,EDGE);
+    for (int i = 0; i < 4; i++) {
+        int cx = x+95+(i%2)*122, cy = y+20+(i/2)*77;
+        bool pressed = (u.b & masks[i]) != 0;
+        bool selected = i == u.row;
+        u32 color = selected || pressed ? GOLD : LINE;
+        rect(cx,cy,120,75,color);
+        if (!pressed) rect(cx+2,cy+2,116,71,selected ? RGB(0x363022) : BG);
+        mid(cx+60,cy+24,zone_names[i],pressed ? BG : selected ? GOLD : INK);
+        text(cx+60,cy+51,small,ALIGN_CENTER,pressed ? BG : DIM,value(u.prefs,i));
+    }
+    buttons_view(u.b,x+45,x+387,y+64,true);
+    stick(x+55,y+123,21,u.a,u.a>>8);
+    stick(x+377,y+123,21,u.a>>16,u.a>>24);
+    for (int i = 0; i < 2; i++)
+        box(x+351+i*21,y+153,17,7,3,u.b & (256<<i) ? GOLD : EDGE);
+    dot(x+69,y+157,7,EDGE);
+    dot(x+69,y+157,5,BG);
+}
+static void exit_hint(int x, bool ru, bool menu) {
+    key(x,509,76,"SELECT",DIM);
+    mid(x+90,509,"+",DIM);
+    key(x+105,509,65,"START",DIM);
+    const char *action = menu ? tr(ru,"Tap for menu / Hold to exit","Нажать для меню / Удержать для выхода") :
+        tr(ru,"Hold to exit","Удержать для выхода");
+    text(x+182,509,small,ALIGN_LEFT,DIM,action);
+}
+static void settings_view(UI u) {
+    bool ru = u.prefs.item[LANGUAGE] == RUSSIAN;
     header(u);
-    left(30,99,"УПРАВЛЕНИЕ",DIM);
-    left(510,99,"ПРОВЕРКА КНОПОК",DIM);
-    for(int i=0;i<NROWS;i++){
-        int y=132+i*41;
-        bool active=i==u.row;
-        box(28,y,448,38,9,active?MINT:PANEL);
-        left(46,y+7,names[i],active?BG:INK);
-        mid(345,y+7,value(u.prefs,i),active?BG:DIM);
-        if(active){mid(245,y+7,"<",BG);mid(452,y+7,">",BG);}
+    text(32,102,small,ALIGN_LEFT,DIM,tr(ru,"SETTINGS","НАСТРОЙКИ"));
+    text(500,102,small,ALIGN_LEFT,DIM,tr(ru,"INPUT TEST","ПРОВЕРКА КНОПОК"));
+    rect(466,96,1,372,LINE);
+    for (int i = 0; i < NROWS; i++) {
+        int y = 139+i*36+(i>=DEAD ? 12 : 0)+(i>=LANGUAGE ? 12 : 0);
+        bool active = i == u.row;
+        if (i == DEAD || i == LANGUAGE) rect(32,y-24,402,1,LINE);
+        if (active) {
+            box(30,y-18,406,36,4,GOLD);
+            chevron(246,y,-1,BG);
+            chevron(415,y,1,BG);
+        }
+        text(46,y,body,ALIGN_LEFT,active ? BG : INK,row_name(ru,i));
+        mid(331,y,value(u.prefs,i),active ? BG : DIM);
     }
-    for(int i=0;i<4;i++)tile(u,i,512+(i%2)*216,134+(i/2)*177,204,77,false);
-    stick(614,261,u.a,u.a>>8);stick(830,261,u.a>>16,u.a>>24);
-    mid(722,402,u.menu?"START    Вернуться":u.saved?"START    Мой ПК":"START    Подключить",MINT);
-    mid(722,431,u.no_front?"Экран недоступен":u.no_back?"Задняя панель недоступна":
-        u.record_error?"Настройки не сохранены":u.menu?"Треугольник    Отключить":u.saved?"Удержи треугольник, чтобы забыть ПК":"Крестовина    Изменить",
-        u.record_error||u.no_front||u.no_back?WARN:DIM);
-    left(30,494,!u.menu?"Квадрат    Сброс настроек":
-        (u.st&LIVE)?"Ввод приостановлен":(u.st&EXPIRED)?"Поиск завершён":
-        (u.st&RETURNING)?"Жду прежнее устройство":u.ready?"Геймпад готов":"Идёт подключение",DIM);
-    left(541,494,"SELECT + START    Удержи для выхода",DIM);
+    console_view(u);
+    const char *issue = u.record_error ? tr(ru,"Could not save changes","Не удалось сохранить изменения") :
+        u.no_front ? tr(ru,"Touchscreen unavailable","Сенсорный экран недоступен") :
+        u.no_back ? tr(ru,"Rear touch pad unavailable","Задняя панель недоступна") : NULL;
+    const char *status = !u.menu ? tr(ru,"D-pad to navigate and adjust","Выбор и настройка крестовиной") :
+        u.st & LIVE ? tr(ru,"Input paused","Ввод приостановлен") :
+        u.st & EXPIRED ? tr(ru,"Search ended","Поиск завершён") :
+        u.st & RETURNING ? tr(ru,"Waiting for previous device","Жду прежнее устройство") :
+        u.ready ? tr(ru,"Gamepad ready","Геймпад готов") : tr(ru,"Connecting","Подключение");
+    mid(715,402,issue ? issue : status,issue ? WARN : INK);
+    if (u.menu || u.saved) {
+        const char *action = u.menu ? tr(ru,"Disconnect","Отключить") :
+            tr(ru,"Hold to forget PC","Удержать, чтобы забыть ПК");
+        int x = 715-width(small,action)/2;
+        face(x-14,437,0,8,INK,BG);
+        text(x+12,437,small,ALIGN_LEFT,DIM,action);
+    } else {
+        const char *action = tr(ru,"Change value","Изменить значение");
+        int x = 715-width(small,action)/2;
+        face(x-14,437,2,7,INK,BG);
+        text(x+12,437,small,ALIGN_LEFT,DIM,action);
+    }
+    rect(30,481,900,1,LINE);
+    face(42,509,3,8,INK,BG);
+    text(64,509,small,ALIGN_LEFT,INK,tr(ru,"Reset settings","Сброс настроек"));
+    exit_hint(296,ru,false);
+    const char *start = u.menu ? tr(ru,"Resume","Вернуться") :
+        u.saved ? tr(ru,"My PC","Мой ПК") : tr(ru,"Connect","Подключить");
+    key(848-width(body,start),509,68,"START",GOLD);
+    text(930,509,body,ALIGN_RIGHT,GOLD,start);
 }
-static void controls(UI u){
-    const int dx[]={0,38,0,-38},dy[]={-38,0,38,0},bits[]={8,2,1,4};
-    const u32 colors[]={MINT,RGB(0xff9798),RGB(0x84bfff),VIOLET};
-    int hat=(u.b>>16)&15;
-    for(int i=0;i<4;i++){
-        bool on=hat<8 && ((hat+9-2*i)%8)<3;
-        int x=238+dx[i], y=272+dy[i];
-        box(x-16,y-16,33,33,7,on?MINT:PANEL);
-        for(int k=0;k<8;k++){
-            int shift=4-k;
-            if(i%2)rect(x+shift*(i==1?1:-1),y-k,2,2*k+1,on?BG:DIM);
-            else rect(x-k,y+shift*(i==2?1:-1),2*k+1,2,on?BG:DIM);
-        }
-        x=722+dx[i];
-        on=!!(u.b&bits[i]);
-        u32 bg=on?colors[i]:PANEL,fg=on?BG:colors[i];
-        dot(x,y,18,bg);
-        if(i==0){
-            for(int j=0;j<15;++j){
-                rect(x-1-j/2,y-8+j,3,1,fg);
-                rect(x-1+j/2,y-8+j,3,1,fg);
-            }
-            rect(x-8,y+5,17,2,fg);
-        }else if(i==1){
-            dot(x,y,9,fg);dot(x,y,6,bg);
-        }else if(i==2){
-            for(int j=-6;j<=6;j++){
-                dot(x+j,y+j,1,fg);dot(x-j,y+j,1,fg);
-            }
-        }else{
-            rect(x-7,y-7,15,15,fg);rect(x-5,y-5,11,11,bg);
-        }
-    }
-    const char *names[]={"L1","SELECT","START","R1"};
-    int mask[]={16,256,512,32},xs[]={347,424,533,613},ws[]={48,94,96,48};
-    for(int i=0;i<4;i++){
-        bool on=!!(u.b&mask[i]);
-        box(xs[i]-ws[i]/2,370,ws[i],34,10,on?MINT:PANEL);
-        mid(xs[i],375,names[i],on?BG:DIM);
-    }
+
+static void game_zone(UI u, int i) {
+    int x = i%2 ? 648 : 12, y = i/2 ? 358 : 12;
+    bool pressed = (u.b & masks[i]) != 0;
+    bool disabled = u.prefs.item[i] == NONE;
+    u32 bg = pressed ? GOLD : disabled ? BG : PANEL;
+    u32 fg = pressed ? BG : disabled ? EDGE : INK;
+    box(x,y,300,174,8,bg);
+    // Outer corner marks distinguish the touch targets from the physical buttons.
+    int dx = i%2 ? -1 : 1, dy = i/2 ? -1 : 1;
+    int cx = x+(dx>0 ? 17 : 282), cy = y+(dy>0 ? 17 : 156);
+    u32 accent = pressed ? BG : disabled ? LINE : GOLD;
+    stroke(cx,cy,dx*20,0,1,accent);
+    stroke(cx,cy,0,dy*20,1,accent);
+    text(x+150,y+70,title,ALIGN_CENTER,fg,zone_names[i]);
+    mid(x+150,y+112,value(u.prefs,i),pressed || disabled ? fg : DIM);
 }
-static void game(UI u){
-    char text[56];
-    for(int i=0;i<4;i++)tile(u,i,16+(i%2)*640,14+(i/2)*341,288,175,true);
-    label(480,38,"CroPad",INK,2,1);
-    const char *profile=!u.prefs.ds?"Bluetooth":u.feedback&0x1000000?"DS4   Полный":"DS4   Базовый";
-    snprintf(text,sizeof text,"%s    /    %d%%",profile,u.battery);
-    mid(480,95,text,u.battery<16?WARN:MINT);
-    if(u.st&PAUSED)mid(480,148,"Пауза",WARN);
-    else if(!u.rates.valid){
-        snprintf(text,sizeof text,"Опрос    %s",value(u.prefs,RATE));
-        mid(480,148,text,DIM);
-    }else{
-        snprintf(text,sizeof text,"Опрос  %u Гц",u.rates.reads);
-        mid(480,131,text,INK);
-        if(u.rates.stamps)
-            snprintf(text,sizeof text,"Новых  %u/с    HID  %u/с",u.rates.fresh,u.rates.sent);
-        else snprintf(text,sizeof text,"HID  %u/с",u.rates.sent);
-        mid(480,163,text,DIM);
-    }
-    stick(96,272,u.a,u.a>>8);stick(864,272,u.a>>16,u.a>>24);
-    if(u.prefs.ds){
-        box(326,195,308,148,18,PANEL);
-        u32 light=u.feedback&0xffffff;
-        box(380,204,200,6,3,light?RGB(light):LINE);
-        mid(480,237,"Тачпад",INK);
-        mid(480,273,u.sensor_error?"Датчик недоступен":
-            !(u.feedback&0x1000000)?"Жду запрос от ПК":
-            u.prefs.gyro?"Гироскоп включён":"Два касания",u.sensor_error?WARN:DIM);
-        for(int i=0;i<2;i++){
-            Ds4Touch q=unpack_touch(u.finger[i]);
-            if(q.active)dot(334+q.x*291/1919,205+q.y*127/941,8,i?VIOLET:MINT);
-        }
-        bool ps=u.finger[0]&SOFT_PS, click=u.finger[0]&SOFT_CLICK;
-        box(328,425,136,42,10,ps?MINT:TEAL);
-        box(496,425,136,42,10,click?VIOLET:LILAC);
-        mid(396,434,"PS",ps?BG:MINT);mid(564,434,"Клик",click?BG:VIOLET);
-        box(336,477,288,53,12,PANEL);
-        mid(480,491,"Удержи для гашения",DIM);
-        controls(u);
+static void game_status(UI u, bool ru) {
+    char s[96];
+    const char *profile = !u.prefs.ds ? "Bluetooth HID" :
+        u.feedback & 0x1000000 ? tr(ru,"DS4 Full","DS4 Полный") : tr(ru,"DS4 Basic","DS4 Базовый");
+    text(337,33,body,ALIGN_LEFT,INK,profile);
+    battery(623,33,u.battery);
+    rect(337,58,286,1,LINE);
+    if (u.st & PAUSED) {
+        text(480,119,title,ALIGN_CENTER,WARN,tr(ru,"Paused","Пауза"));
         return;
     }
-    box(360,215,240,114,22,PANEL);
-    mid(480,244,"Погасить экран",MINT);
-    mid(480,276,"Удержи здесь",DIM);
-    controls(u);
-    mid(480,433,"SELECT + START",INK);
-    mid(480,462,"Коротко    Меню",DIM);
-    mid(480,490,"Удержать    Выход",DIM);
-}
-static void icon_line(int ax,int ay,int bx,int by,u32 col){
-    int dx=bx-ax,dy=by-ay;
-    int count=(dx<0?-dx:dx)+(dy<0?-dy:dy);
-    if(!count)return;
-    for(int i=0;i<=count;i++)dot(ax+dx*i/count,ay+dy*i/count,3,col);
-}
-static void link_icon(u32 col,int mode){
-    int x=480,y=166;
-    dot(x,y,54,PANEL);
-    dot(x,y,43,BG);
-    if(mode<0){
-        box(x-3,y-21,7,28,3,col);
-        dot(x,y+17,4,col);
-    }else if(mode>0){
-        icon_line(x-20,y-1,x-5,y+14,col);
-        icon_line(x-5,y+14,x+21,y-14,col);
-    }else{
-        icon_line(x-2,y-26,x-2,y+26,col);
-        icon_line(x-2,y-26,x+15,y-13,col);
-        icon_line(x-2,y+26,x+15,y+13,col);
-        icon_line(x+15,y-13,x-17,y+14,col);
-        icon_line(x+15,y+13,x-17,y-14,col);
+    text(480,84,small,ALIGN_CENTER,DIM,tr(ru,"POLLING RATE","ЧАСТОТА ОПРОСА"));
+    snprintf(s,sizeof s,tr(ru,"%u Hz","%u Гц"),(unsigned)u.rates.reads);
+    text(480,118,title,ALIGN_CENTER,GOLD,u.rates.valid ? s : value(u.prefs,RATE));
+    if (u.rates.valid) {
+        if (u.rates.stamps)
+            snprintf(s,sizeof s,tr(ru,"New  %u/s     HID  %u/s","Новых  %u/с     HID  %u/с"),
+                     (unsigned)u.rates.fresh,(unsigned)u.rates.sent);
+        else snprintf(s,sizeof s,tr(ru,"HID  %u/s","HID  %u/с"),(unsigned)u.rates.sent);
+        text(480,161,small,ALIGN_CENTER,DIM,s);
     }
 }
-static void connection(UI u){
+static void ds_controls(UI u, bool ru) {
+    // Match the native front-panel coordinates in ds_extra.h at half resolution.
+    box(326,195,308,148,8,PANEL);
+    u32 light = u.feedback & 0xffffff;
+    rect(342,195,276,5,light ? RGB(light) : EDGE);
+    for (int x = 340; x <= 620; x += 14)
+        for (int y = 214; y <= 326; y += 14)
+            if (y < 238 || y > 300 || x < 355 || x > 605) dot(x,y,1,EDGE);
+    mid(480,254,tr(ru,"Touchpad","Тачпад"),INK);
+    const char *state = u.sensor_error ? tr(ru,"Sensor unavailable","Датчик недоступен") :
+        !(u.feedback & 0x1000000) ? tr(ru,"Waiting for PC request","Жду запрос от ПК") :
+        u.prefs.gyro ? tr(ru,"Gyro on","Гироскоп включён") : tr(ru,"Two-finger input","Два касания");
+    text(480,285,small,ALIGN_CENTER,u.sensor_error ? WARN : DIM,state);
+    for (int i = 0; i < 2; i++) {
+        Ds4Touch q = unpack_touch(u.finger[i]);
+        if (q.active) {
+            int x = 336+q.x*287/1919, y = 205+q.y*127/941;
+            dot(x,y,10,BG);
+            dot(x,y,8,i ? INK : GOLD);
+        }
+    }
+    for (int i = 0; i < 2; i++) {
+        int x = 328+i*168;
+        bool pressed = (u.finger[0] & (i ? SOFT_CLICK : SOFT_PS)) != 0;
+        box(x,425,136,42,5,pressed ? GOLD : LINE);
+        mid(x+68,446,i ? tr(ru,"Click","Клик") : "PS",pressed ? BG : INK);
+    }
+    box(336,477,288,53,5,PANEL);
+    text(480,503,small,ALIGN_CENTER,DIM,tr(ru,"Hold to turn screen off","Удержать для гашения"));
+}
+static void game(UI u) {
+    bool ru = u.prefs.item[LANGUAGE] == RUSSIAN;
+    for (int i = 0; i < 4; i++) game_zone(u,i);
+    game_status(u,ru);
+    stick(92,272,46,u.a,u.a>>8);
+    stick(868,272,46,u.a>>16,u.a>>24);
+    buttons_view(u.b,232,728,272,false);
+    const char *names[] = {"L1","SELECT","START","R1"};
+    const int mask[] = {16,256,512,32}, xs[] = {347,424,536,613}, ws[] = {46,90,90,46};
+    for (int i = 0; i < 4; i++) {
+        bool on = (u.b & mask[i]) != 0;
+        box(xs[i]-ws[i]/2,370,ws[i],34,5,on ? GOLD : PANEL);
+        text(xs[i],387,small,ALIGN_CENTER,on ? BG : DIM,names[i]);
+    }
+    if (u.prefs.ds) {
+        ds_controls(u,ru);
+    } else {
+        box(360,213,240,118,8,PANEL);
+        mid(480,255,tr(ru,"Screen off","Погасить экран"),INK);
+        text(480,289,small,ALIGN_CENTER,GOLD,tr(ru,"Hold here","Удержать здесь"));
+        mid(480,449,"SELECT + START",INK);
+        text(480,481,small,ALIGN_CENTER,DIM,tr(ru,"Tap for menu","Нажать для меню"));
+        text(480,508,small,ALIGN_CENTER,DIM,tr(ru,"Hold to exit","Удержать для выхода"));
+    }
+}
+
+static void link_icon(u32 color, int state) {
+    // Console and host connected by a Bluetooth link.
+    box(251,156,120,56,22,EDGE);
+    box(253,158,116,52,20,BG);
+    rect(277,164,68,40,LINE);
+    rect(279,166,64,36,PANEL);
+    mark(302,177,2,INK);
+    rect(258,183,13,3,DIM);
+    rect(263,178,3,13,DIM);
+    dot(354,188,2,DIM);
+    dot(360,181,2,DIM);
+    box(591,146,112,68,5,EDGE);
+    box(594,149,106,62,3,BG);
+    rect(599,154,96,52,PANEL);
+    rect(643,214,8,7,EDGE);
+    rect(625,221,44,3,EDGE);
+    for (int i = 0; i < 6; i++) {
+        dot(386+10*i,184,2,color);
+        dot(524+10*i,184,2,color);
+    }
+    if (state < 0) {
+        box(477,162,7,31,3,color);
+        dot(480,204,4,color);
+    } else if (state > 0) {
+        stroke(461,184,13,14,3,color);
+        stroke(474,198,26,-29,3,color);
+    } else {
+        stroke(478,158,0,52,2,color);
+        stroke(478,158,17,13,2,color);
+        stroke(478,210,17,-13,2,color);
+        stroke(495,171,-32,27,2,color);
+        stroke(495,197,-32,-27,2,color);
+    }
+}
+static const char *startup_error(bool ru, int err) {
+    switch (err) {
+    case -102: return tr(ru,"Turn on Bluetooth in Vita settings.","Включи Bluetooth в настройках Vita.");
+    case LOCK_HELD: return tr(ru,"Previous session interrupted. Save the log.","Прошлый сеанс прерван. Сохрани журнал.");
+    case STORAGE_ERROR: return tr(ru,"Check free space on the memory card.","Проверь место на карте памяти.");
+    case -105: return tr(ru,"Firmware 3.65 required.","Нужна прошивка 3.65.");
+    case -117: return tr(ru,"Driver busy. Restart your Vita.","Драйвер занят. Перезагрузи Vita.");
+    case -120: return tr(ru,"Driver out of date. Restart your Vita.","Версия драйвера устарела. Перезагрузи Vita.");
+    default: return tr(ru,"Save the CroPad log before restarting.","Сохрани журнал CroPad перед повторным запуском.");
+    }
+}
+static const char *dial_error(bool ru, u32 rc) {
+    if (rc == 0x802f0202u)
+        return tr(ru,"No pairing found. Start a new search.","Vita не нашла пару. Запусти новый поиск.");
+    if (rc == 0x802f0203u)
+        return tr(ru,"The system blocked the connection to this PC.","Система не разрешила подключение к этому ПК.");
+    if (rc == 4)
+        return tr(ru,"Channel busy. Wait a moment and press X.","Канал занят. Подожди и нажми X.");
+    if (rc > 0 && rc < 65536)
+        return tr(ru,"PC refused the gamepad channel. Check the profile.","ПК отклонил канал геймпада. Проверь профиль.");
+    return tr(ru,"Turn on Bluetooth on your PC and press X to retry.","Включи Bluetooth на ПК и нажми X для повтора.");
+}
+static void connection(UI u) {
     header(u);
-    char code[92],clock_text[40];
-    const char *title,*hint,*sub="";
-    bool returning=(u.st&RETURNING)!=0;
-    bool retry=(u.st&EXPIRED)!=0;
-    bool timer=false;
-    u32 tint=returning?VIOLET:MINT;
-    int icon=0;
-    if(u.err){
-        tint=WARN;icon=-1;
-        title="Подключение остановлено";
-        hint=u.err==-102?"Включи Bluetooth в настройках Vita.":
-             u.err==LOCK_HELD?"Прошлый сеанс прерван. Сохрани журнал.":
-             u.err==STORAGE_ERROR?"Проверь место на карте памяти.":
-             u.err==-105?"Нужна прошивка 3.65.":
-             u.err==-117?"Драйвер занят. Перезагрузи консоль.":
-             u.err==-120?"Версия драйвера устарела. Перезагрузи Vita.":
-             "Сохрани журнал CroPad перед повторным запуском.";
-        snprintf(code,sizeof code,"Код  0x%08X",(unsigned)(u.err==STORAGE_ERROR?u.io.code:u.err));
-        sub=code;
-    }else if(u.launch){
-        title="Запуск Bluetooth";hint="Подожди несколько секунд";
-    }else if((retry || u.dial==D_FAILED) && !u.ready && (u.rejoin || u.dial==D_FAILED)){
-        icon=-1;tint=WARN;
-        title="Нет связи с ПК";
-        u32 rc=(u32)u.dial_code;
-        hint=rc==0x802f0202u?"Vita не нашла пару. Запусти новый поиск.":
-             rc==0x802f0203u?"Система не разрешила подключение к этому ПК.":
-             rc==4u?"Канал занят. Подожди и нажми X.":
-             rc>0 && rc<65536?"ПК отклонил канал геймпада. Проверь профиль.":
-             "Включи Bluetooth на ПК и нажми X для повтора.";
-        snprintf(code,sizeof code,"X    Повторить       Квадрат    Новый поиск       %08X",rc);
-        sub=code;
-    }else if(retry){
-        icon=-1;tint=WARN;
-        title=(u.st&UNPLUGGED)?"Сопряжение отменено":
-              (u.st&TX_LOST)?"Передача прервалась":"Поиск завершён";
-        hint="Нажми X для нового поиска";
-        sub="Нажми треугольник, чтобы вернуться в настройки";
-    }else if(u.st&PAUSED){
-        title="Пауза";hint="Возобнови работу подключённого устройства";
-    }else if(u.ready && u.rejoin && u.dial!=D_FAILED){
-        icon=1;title="Мой ПК";hint="Связь установлена. Отпусти кнопки.";
-    }else if(u.ready){
-        icon=1;tint=MINT;
-        title=returning?"Связь восстановлена":"Геймпад готов";
-        hint=returning?"Нажми и отпусти X, чтобы начать игру":"X    Запомнить ПК и начать игру";
-        sub="Подтверждай только своё устройство";
-    }else if(u.rejoin){
-        title="Мой ПК";
-        hint=u.dial==D_ECHO?"Проверяю соединение с ПК":
-             u.dial==D_CTRL?"Открываю канал управления":
-             u.dial==D_INTR?"Открываю канал ввода":"Подключаюсь к сохранённому ПК";
-        timer=true;
-    }else if(returning){
-        title="Связь прервалась";
-        hint=(u.st&LINK)?"X    Заново открыть каналы геймпада":"X    Подключиться к прежнему ПК";
-        timer=true;
-    }else if(u.scan<0){
-        title="Vita не видна";hint="Проверь настройки Bluetooth";
-    }else if(u.st&LINK){
-        title="Подключение";
-        hint="Bluetooth подключён. Жду готовности геймпада";
-        timer=true;
-    }else{
-        title="PlayStation Vita";hint="Выбери консоль в списке Bluetooth на своём устройстве";
-        timer=true;
+    bool ru = u.prefs.item[LANGUAGE] == RUSSIAN;
+    bool returning = (u.st & RETURNING) != 0;
+    bool retry = (u.st & EXPIRED) != 0;
+    bool failed = u.dial == D_FAILED;
+    bool timer = false;
+    int icon = 0;
+    char code[48];
+    const char *heading, *hint, *sub = "";
+    if (u.err) {
+        icon = -1;
+        heading = tr(ru,"Connection stopped","Подключение остановлено");
+        hint = startup_error(ru,u.err);
+        snprintf(code,sizeof code,tr(ru,"Error  0x%08X","Код  0x%08X"),
+                 (unsigned)(u.err == STORAGE_ERROR ? u.io.code : u.err));
+        sub = code;
+    } else if (u.launch) {
+        heading = tr(ru,"Starting Bluetooth","Запуск Bluetooth");
+        hint = tr(ru,"This may take a few seconds","Подожди несколько секунд");
+    } else if (!u.ready && (failed || (retry && u.rejoin))) {
+        icon = -1;
+        heading = tr(ru,"Could not reach PC","Нет связи с ПК");
+        hint = dial_error(ru,(u32)u.dial_code);
+        snprintf(code,sizeof code,tr(ru,"X   Retry      /      %08X","X   Повторить      /      %08X"),
+                 (unsigned)u.dial_code);
+        sub = code;
+    } else if (retry) {
+        icon = -1;
+        heading = u.st & UNPLUGGED ? tr(ru,"Pairing cancelled","Сопряжение отменено") :
+            u.st & TX_LOST ? tr(ru,"Transmission interrupted","Передача прервалась") :
+            tr(ru,"Search ended","Поиск завершён");
+        hint = tr(ru,"Press X to search again","Нажми X для нового поиска");
+    } else if (u.st & PAUSED) {
+        heading = tr(ru,"Paused","Пауза");
+        hint = tr(ru,"Resume the connected device","Возобнови работу подключённого устройства");
+    } else if (u.ready && u.rejoin && !failed) {
+        icon = 1;
+        heading = tr(ru,"My PC","Мой ПК");
+        hint = tr(ru,"Connected. Release all buttons.","Связь установлена. Отпусти кнопки.");
+    } else if (u.ready) {
+        icon = 1;
+        heading = returning ? tr(ru,"Reconnected","Связь восстановлена") : tr(ru,"Gamepad ready","Геймпад готов");
+        hint = returning ? tr(ru,"Press and release X to play","Нажми и отпусти X, чтобы начать игру") :
+            tr(ru,"Press X to remember this PC and play","Нажми X, чтобы запомнить ПК и начать игру");
+        sub = tr(ru,"Only confirm your own device","Подтверждай только своё устройство");
+    } else if (u.rejoin) {
+        heading = tr(ru,"My PC","Мой ПК");
+        hint = u.dial == D_ECHO ? tr(ru,"Checking the connection","Проверяю соединение с ПК") :
+            u.dial == D_CTRL ? tr(ru,"Opening control channel","Открываю канал управления") :
+            u.dial == D_INTR ? tr(ru,"Opening input channel","Открываю канал ввода") :
+            tr(ru,"Connecting to saved PC","Подключаюсь к сохранённому ПК");
+        timer = true;
+    } else if (returning) {
+        heading = tr(ru,"Connection lost","Связь прервалась");
+        hint = u.st & LINK ? tr(ru,"Press X to reopen gamepad channels","Нажми X, чтобы открыть каналы геймпада") :
+            tr(ru,"Press X to reconnect to the previous PC","Нажми X для подключения к прежнему ПК");
+        timer = true;
+    } else if (u.scan < 0) {
+        icon = -1;
+        heading = tr(ru,"Vita is not discoverable","Vita не видна");
+        hint = tr(ru,"Check Bluetooth settings","Проверь настройки Bluetooth");
+    } else if (u.st & LINK) {
+        heading = tr(ru,"Connecting","Подключение");
+        hint = tr(ru,"Bluetooth connected. Waiting for gamepad.","Bluetooth подключён. Жду готовности геймпада.");
+        timer = true;
+    } else {
+        heading = "PlayStation Vita";
+        hint = tr(ru,"Select PlayStation Vita in your device's Bluetooth list","Выбери консоль в списке Bluetooth на своём устройстве");
+        timer = true;
     }
+    u32 tint = icon < 0 ? WARN : GOLD;
     link_icon(tint,icon);
-    label(480,237,title,INK,2,1);
-    mid(480,304,hint,tint);
-    if(timer){
-        int total=u.rejoin?DIAL_SEC:returning?RETURN_SEC:SEARCH_SEC;
-        int left_sec=u.remaining<0?0:u.remaining>total?total:u.remaining;
-        snprintf(clock_text,sizeof clock_text,"Осталось  %d с",left_sec);
-        mid(480,356,clock_text,DIM);
-        box(310,393,340,6,2,LINE);
-        rect(310,393,left_sec*340/total,6,tint);
-    }else mid(480,357,sub,DIM);
-    if(!u.launch&&!u.err&&!retry&&u.dial!=D_FAILED){
-        mid(480,436,"Квадрат    Новый поиск         Треугольник    Назад",INK);
-    }
-    rect(28,480,904,1,LINE);
-    mid(480,500,u.launch||u.err?"SELECT + START    Удержи для выхода":"SELECT + START    Меню    /    Удержи для выхода",DIM);
+    text(480,277,title,ALIGN_CENTER,INK,heading);
+    mid(480,323,hint,icon ? tint : INK);
+    if (timer) {
+        int total = u.rejoin ? DIAL_SEC : returning ? RETURN_SEC : SEARCH_SEC;
+        int left = u.remaining < 0 ? 0 : u.remaining > total ? total : u.remaining;
+        snprintf(code,sizeof code,tr(ru,"%d sec left","Осталось  %d с"),left);
+        rect(310,379,340,4,LINE);
+        rect(310,379,left*340/total,4,tint);
+        text(480,409,small,ALIGN_CENTER,DIM,code);
+    } else mid(480,387,sub,DIM);
+    rect(30,481,900,1,LINE);
+    if (!u.launch && !u.err) {
+        face(40,509,3,8,INK,BG);
+        text(62,509,small,ALIGN_LEFT,INK,tr(ru,"New search","Новый поиск"));
+        face(213,509,0,8,INK,BG);
+        text(235,509,small,ALIGN_LEFT,INK,tr(ru,"Back","Назад"));
+        exit_hint(ru ? 415 : 535,ru,true);
+    } else exit_hint(ru ? 573 : 661,ru,false);
 }
-static void draw(UI u){
+static void draw(UI u) {
     rect(0,0,960,544,BG);
-    if(!u.err&&(u.launch==1||u.menu))settings_view(u);
-    else if(!u.err&&!u.launch&&(u.st&LIVE))game(u);
+    if (!u.err && (u.launch == 1 || u.menu)) settings_view(u);
+    else if (!u.err && !u.launch && (u.st & LIVE)) game(u);
     else connection(u);
-    if(u.hold)rect(0,538,(int)(960*(u.hold>100?100:u.hold)/100),6,WARN);
+    if (u.hold) rect(0,538,960*(u.hold > 100 ? 100 : u.hold)/100,6,WARN);
 }

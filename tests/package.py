@@ -93,7 +93,7 @@ require(bt_calls=={"ksceBtGetConfiguration","ksceBtReadEvent","ksceBtRegisterCal
 require(b"cro27Call" not in Path("build/live.elf").read_bytes(),"old kernel bridge")
 print("OK only approved Bluetooth imports including StartConnect, versioned reconnect interface")
 
-for metric in (b"INPUT_HZ", b"HID_HZ", b"INPUT_GAP_US", b"DISPLAY_THREAD", b"CPD3", b"DS4_PROFILE", b"DS4_EXTENDED"):
+for metric in (b"INPUT_HZ", b"HID_HZ", b"INPUT_GAP_US", b"DISPLAY_THREAD", b"CPD4", b"DS4_PROFILE", b"DS4_EXTENDED"):
     require(metric in Path("build/live.elf").read_bytes(),"rate control and renderer")
 print("OK live app thread and sampling metrics")
 

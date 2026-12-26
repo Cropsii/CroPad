@@ -8,13 +8,21 @@ int main(void){
     u8 old[12]={'C','P','D','1',3,2,1,0,4,3,1,0};
     old[11]=cfg_check(old,11);
     assert(unpack_prefs(&p,old,12)&&!memcmp(p.item,old+4,7)&&p.item[RATE]==0);
+    assert(p.item[LANGUAGE]==RUSSIAN);
     for(int i=0;i<12;i++){
         old[i]^=1;assert(!unpack_prefs(&p,old,12));old[i]^=1;
     }
     u8 prior[13]={'C','P','D','2',1,3,2,0,2,3,1,2,0};
     prior[12]=cfg_check(prior,12);
     assert(unpack_prefs(&p,prior,13)&&!memcmp(p.item,prior+4,8)&&!p.ds&&!p.gyro);
-    p.ds=1;p.gyro=1;
+    assert(p.item[LANGUAGE]==RUSSIAN);
+    u8 ds4[15]={'C','P','D','3',3,2,1,0,1,2,1,2,1,1,0};
+    ds4[14]=cfg_check(ds4,14);
+    assert(unpack_prefs(&p,ds4,15)&&!memcmp(p.item,ds4+4,8)&&p.ds&&p.gyro);
+    assert(p.item[LANGUAGE]==RUSSIAN);
+    ds4[13]=2;ds4[14]=cfg_check(ds4,14);
+    assert(!unpack_prefs(&p,ds4,15));
+
     for(unsigned i=0;i<3;i++){
         p.item[RATE]=i;
         Prefs decoded=defaults;
@@ -22,6 +30,9 @@ int main(void){
         pack_prefs(buf,p);
         assert(unpack_prefs(&decoded,buf,CFG_SIZE)&&!memcmp(&decoded,&p,sizeof p));
         assert(!unpack_prefs(&decoded,buf,CFG_SIZE-1));
+        buf[4+LANGUAGE]=2;buf[CFG_SIZE-1]=cfg_check(buf,CFG_SIZE-1);
+        assert(!unpack_prefs(&decoded,buf,CFG_SIZE));
+        pack_prefs(buf,p);
         buf[4+RATE]=3;buf[CFG_SIZE-1]=cfg_check(buf,CFG_SIZE-1);
         assert(!unpack_prefs(&decoded,buf,CFG_SIZE));
     }
@@ -31,7 +42,7 @@ int main(void){
             assert(poll_generation(w)==gen && poll_rate(w)==i && (w&0xf0fffu)==0x80fffu);
         }
     }
-    puts("OK CPD1 settings migration and validation, CPD2 migration, CPD3 round trips, all rate / generation tags");
+    puts("OK CPD1-3 settings migration and validation, CPD4 round trips, all rate / generation tags");
     Meter m={0};
     Pace p1={0};
     u32 start=0xfffe0000u,x=start;

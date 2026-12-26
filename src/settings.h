@@ -3,10 +3,11 @@
 #include "rate.h"
 #include <string.h>
 enum { REAR, FRONT, BOTH, NONE, NINPUT };
-enum { DEAD=4, TIMER, BLACK, RATE, NROWS };
+enum { DEAD=4, TIMER, BLACK, RATE, LANGUAGE, NROWS };
+enum { ENGLISH, RUSSIAN };
 typedef struct { u8 item[NROWS]; u8 ds,gyro; } Prefs;
-static const Prefs defaults={{REAR,REAR,REAR,REAR,2,0,0,0},0,0};
-static const u8 choices[NROWS]={4,4,4,4,5,4,2,3};
+static const Prefs defaults={{REAR,REAR,REAR,REAR,2,0,0,0,ENGLISH},0,0};
+static const u8 choices[NROWS]={4,4,4,4,5,4,2,3,2};
 static const u8 deadzones[]={0,6,12,18,24};
 static const u8 seconds[]={0,15,30,60};
 static const u32 masks[]={64,128,1024,2048};
@@ -34,28 +35,36 @@ static inline u32 sticks_for(Prefs p,int a,int b,int c,int e){
     int d=deadzones[p.item[DEAD]];
     return STICKS(adjust(a,d),adjust(b,d),adjust(c,d),adjust(e,d));
 }
-enum { CFG_SIZE = 4 + NROWS + 3, CFG_OLD_SIZE = 12, CFG_120 = 13 };
+enum { CFG_SIZE = 4 + NROWS + 3 };
 static inline u8 cfg_check(const u8 *buf,int length) {
     u8 sum=0;
     for(int i=0;i<length;i++) sum=(u8)(sum*31u+buf[i]);
     return sum;
 }
 static inline void pack_prefs(u8 *out,Prefs p){
-    memcpy(out,"CPD3",4);
+    memcpy(out,"CPD4",4);
     out[4+NROWS]=p.ds;out[5+NROWS]=p.gyro;
     memcpy(out+4,p.item,NROWS);
     out[CFG_SIZE-1]=cfg_check(out,CFG_SIZE-1);
 }
 static inline bool unpack_prefs(Prefs *out,const u8 *data,int n){
-    if(n!=CFG_SIZE && n!=CFG_OLD_SIZE && n!=CFG_120)return false;
-    bool old=n==CFG_OLD_SIZE;
-    if(memcmp(data,old?"CPD1":n==CFG_120?"CPD2":"CPD3",4)||data[n-1]!=cfg_check(data,n-1))return false;
+    // Older versions had a Russian-only UI. CPD3 added the two profile bytes.
+    int rows;
+    const char *magic;
+    switch(n){
+    case 12: rows=7; magic="CPD1"; break;
+    case 13: rows=8; magic="CPD2"; break;
+    case 15: rows=8; magic="CPD3"; break;
+    case CFG_SIZE: rows=NROWS; magic="CPD4"; break;
+    default: return false;
+    }
+    if(memcmp(data,magic,4)||data[n-1]!=cfg_check(data,n-1))return false;
     Prefs p=defaults;
-    if(n==CFG_SIZE){
-        p.ds=data[4+NROWS];p.gyro=data[5+NROWS];
+    p.item[LANGUAGE]=RUSSIAN;
+    if(n>=15){
+        p.ds=data[4+rows];p.gyro=data[5+rows];
         if(p.ds>1 || p.gyro>1)return false;
     }
-    int rows=old?NROWS-1:NROWS;
     for(int i=0;i<rows;i++){
         if(data[4+i]>=choices[i])return false;
         p.item[i]=data[4+i];

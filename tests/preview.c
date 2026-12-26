@@ -1,4 +1,22 @@
 #include "ui.h"
+// Render the launcher artwork with the same palette and type as the app.
+static void artwork(const char *mode) {
+    rect(0,0,960,544,BG);
+    if (!strcmp(mode,"icon")) {
+        rect(0,0,128,128,GOLD);
+        mark(16,25,11,BG);
+    } else if (!strcmp(mode,"gate")) {
+        mark(53,50,5,GOLD);
+        text(109,67,title,ALIGN_LEFT,INK,"CroPad");
+    } else {
+        for (int x=20; x<840; x+=16)
+            for (int y=134; y<500; y+=16) dot(x,y,1,LINE);
+        mark(383,47,51,PANEL);
+        mark(40,42,4,GOLD);
+        text(84,55,title,ALIGN_LEFT,INK,"CroPad");
+        text(41,95,small,ALIGN_LEFT,DIM,"BLUETOOTH  HID");
+    }
+}
 int main(int argc,char **argv){
  UI u={.launch=argc==1,.battery=91,.remaining=90,.a=CENTER,.b=8<<16,.st=DISC,.prefs=defaults};
  if(argc>1&&!strcmp(argv[1],"game")){u.st=LIVE;u.rates=(Rates){498,120,87,true,true};u.prefs.item[2]=u.prefs.item[3]=FRONT;u.b|=1|64;}
@@ -15,6 +33,11 @@ int main(int argc,char **argv){
  if(argc>1&&!strcmp(argv[1],"known")){u.launch=1;u.saved=true;}
  if(argc>1&&!strcmp(argv[1],"reconnect")){u.saved=u.rejoin=true;u.st=RETURNING;u.remaining=18;u.dial=D_CTRL;}
  if(argc>1&&!strcmp(argv[1],"nopair")){u.saved=u.rejoin=true;u.st=RETURNING;u.dial=D_FAILED;u.dial_code=(int)0x802f0202u;}
- draw(u);
+ if(argc>2&&!strcmp(argv[2],"ru"))u.prefs.item[LANGUAGE]=RUSSIAN;
+ if(argc>1&&!strcmp(argv[1],"language")){u.launch=1;u.row=LANGUAGE;}
+ if(argc>1&&!strcmp(argv[1],"menu")){u.menu=true;u.st=LIVE;u.prefs.ds=1;u.prefs.gyro=1;u.b|=128;u.a=STICKS(194,40,33,124);}
+ if(argc>1&&(!strcmp(argv[1],"icon")||!strcmp(argv[1],"gate")||!strcmp(argv[1],"background")))
+   artwork(argv[1]);
+ else draw(u);
  fwrite(screen,1,sizeof screen,stdout);
 }

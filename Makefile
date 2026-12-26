@@ -34,11 +34,11 @@ build/stubs/libcropadbt141_stub.a: build/bt.elf exports.yml
 	vita-elf-export k build/bt.elf exports.yml build/imports.yml
 	vita-libs-gen build/imports.yml build/stubs
 	$(MAKE) -C build/stubs
-build/eboot.bin: src/app.c src/pc.h src/pc_store.h src/session.h src/startup_log.h src/driver_init.h src/file_issue.h src/launch.h src/recovery.h src/ui.h src/rate.h src/sampling.h src/settings.h src/pad.h assets/font.inc src/version.h | build
+build/eboot.bin: src/app.c src/pc.h src/pc_store.h src/session.h src/startup_log.h src/driver_init.h src/file_issue.h src/launch.h src/recovery.h src/ui.h src/graphics.h src/rate.h src/sampling.h src/settings.h src/pad.h assets/font.inc src/version.h | build
 	$(CC) $(C) -DLAUNCHER $< $(LIBS) -lSceVshBridge_stub_weak -ltaihen_stub_weak -lSceIofilemgr_stub -o build/launch.elf
 	vita-elf-create build/launch.elf build/launch.velf
 	vita-make-fself -c build/launch.velf $@
-build/live.self: src/app.c src/pc.h src/pc_store.h src/render.h src/sensors.h src/ds_extra.h src/session.h src/startup_log.h src/driver_init.h src/file_issue.h src/launch.h src/recovery.h src/ui.h src/rate.h src/sampling.h src/settings.h src/pad.h assets/font.inc src/version.h build/stubs/libcropadbt141_stub.a
+build/live.self: src/app.c src/pc.h src/pc_store.h src/render.h src/sensors.h src/ds_extra.h src/session.h src/startup_log.h src/driver_init.h src/file_issue.h src/launch.h src/recovery.h src/ui.h src/graphics.h src/rate.h src/sampling.h src/settings.h src/pad.h assets/font.inc src/version.h build/stubs/libcropadbt141_stub.a
 	$(CC) $(C) $< $(LIBS) -lSceMotion_stub -lSceKernelThreadMgr_stub -lSceIofilemgr_stub -Lbuild/stubs -lcropadbt141_stub -o build/live.elf
 	vita-elf-create build/live.elf build/live.velf
 	vita-make-fself -c build/live.velf $@
@@ -74,6 +74,8 @@ test: tests/test.c src/pad.h $(CORE) src/record.inc | build
 	ASAN_OPTIONS=detect_leaks=0 ./build/sim
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc tests/settings.c -o build/settings
 	ASAN_OPTIONS=detect_leaks=0 ./build/settings
+	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc tests/ui.c -o build/ui
+	ASAN_OPTIONS=detect_leaks=0 ./build/ui
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc tests/launch.c -o build/launch-test
 	ASAN_OPTIONS=detect_leaks=0 ./build/launch-test
 	$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Isrc tests/layout.c -o build/layout

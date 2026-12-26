@@ -8,7 +8,9 @@ CroPad is experimental homebrew for a modified retail PS Vita running actual fir
 
 ![CroPad settings, rendered from the application](docs/images/known.png)
 
-*Interface preview rendered from the source with simulated values. The current UI is in Russian.*
+*Settings preview rendered with simulated input.*
+
+**Language** — Select **Language / Язык** in settings or the in-game menu. Press Left, Right or X to switch immediately. From the first row, press Up once to reach it. New installations start in English. Older settings files open in Russian. Square resets controller settings and keeps your language. Your choice is saved when you connect, disconnect or exit normally.
 
 ## Features
 
@@ -56,7 +58,7 @@ The DS4 report profile does not establish support for connecting to a PlayStatio
 
 Use SELECT + START (hold for about 1.1 seconds) to exit cleanly so the host address is saved. Alternatively, open the in-game menu with a short SELECT + START press and choose Triangle to end the session and return to settings.
 
-Next time, turn Bluetooth on in Windows, choose the saved profile and press START on Vita. The saved-host screen reads “Мой ПК” (My PC). Successful reconnect sends a neutral report before live input. Existing Windows pairing should remain intact. Press X to retry if needed. Square requests a fresh discovery. Holding Triangle for 1.5 seconds in settings forgets CroPad's saved address without deleting the operating system's pairing.
+Next time, turn Bluetooth on in Windows, choose the saved profile and press START on Vita. The saved-host screen reads “My PC”. Successful reconnect sends a neutral report before live input. Existing Windows pairing should remain intact. Press X to retry if needed. Square requests a fresh discovery. Holding Triangle for 1.5 seconds in settings forgets CroPad's saved address without deleting the operating system's pairing.
 
 ![Saved host reconnect preview](docs/images/reconnect.png)
 
@@ -94,13 +96,13 @@ All four additional buttons can be individually assigned to the rear panel, fron
 | Black display | Short SELECT + START wakes it. Try black-frame mode if display power-off affects touch. |
 | Crash / previous session interrupted | Reboot. Preserve the log and crash guard. Do not repeatedly start the driver after a crash. |
 
-Log path is `ux0:data/CroPad-1.4.1.log` (fallback `uma0:data/`). Settings are stored in `ux0:data/CroPad.cfg`; the saved host is in `CroPad.host`. **Do not share CroPad.host**: it contains the Bluetooth address of your paired computer. Review any log for private information before sharing. Submit issues with firmware, controller profile, symptom and sanitized diagnostic details.
+Log path is `ux0:data/CroPad-1.5.0.log` (fallback `uma0:data/`). Settings are stored in `ux0:data/CroPad.cfg`; the saved host is in `CroPad.host`. **Do not share CroPad.host**: it contains the Bluetooth address of your paired computer. Review any log for private information before sharing. Submit issues with firmware, controller profile, symptom and sanitized diagnostic details.
 
 ## Automated builds
 
 [![Build CroPad](https://github.com/Cropsii/CroPad/actions/workflows/build.yml/badge.svg)](https://github.com/Cropsii/CroPad/actions/workflows/build.yml)
 
-Every push to main and pull request triggers a clean VitaSDK build and host tests. Download the VPK and checksums from the resulting [Actions artifact](https://github.com/Cropsii/CroPad/actions). A successful build from main also creates a GitHub pre-release for a new version, with the VPK and SHA256SUMS attached. Existing releases are kept unchanged. Set the next version in `src/version.h` and push to main to publish a new release. No manual upload, commit of binaries or additional repository secret is needed.
+Every push to main and pull request triggers a clean VitaSDK build and host tests. Download the VPK and checksums from the resulting [Actions artifact](https://github.com/Cropsii/CroPad/actions). A successful build from main also creates a GitHub release marked **Latest** for a new version, with the VPK and SHA256SUMS attached. Existing releases are kept unchanged. Set the next version in `src/version.h`, optionally add `docs/releases/vX.Y.Z.md` for release notes and push to main. No manual upload, commit of binaries or additional repository secret is needed.
 
 ## Building
 
@@ -113,7 +115,7 @@ make
 make test
 ```
 
-The VPK is produced in the project root. Host tests simulate the driver, Bluetooth traffic and input; they do not prove on-device compatibility or latency. The VPK is compiled from source on GitHub Actions and normalized into the same ZIP packaging format as the owner-tested 1.4.1 repack. The new CI-built binary still requires on-device testing. The illustrations are generated from the real UI source using `tests/preview.c`.
+The VPK is produced in the project root. Host tests simulate the driver, Bluetooth traffic and input; they do not prove on-device compatibility or latency. The VPK is compiled from source on GitHub Actions and normalized into the same ZIP packaging format as the owner-tested 1.4.1 repack. The new CI-built binary still requires on-device testing. The illustrations come from the framebuffer renderer in `tests/preview.c`. Run `sh tools/livearea.sh` with Pillow installed to regenerate both languages and the Vita shell artwork. The bitmap fonts are bundled. To rebuild them, run `python3 tools/font.py /path/to/inter/static` with `Inter-SemiBold.ttf` and `Inter-Bold.ttf` in that directory.
 
 For technical details in Russian see [docs/technical-ru.md](docs/technical-ru.md).
 

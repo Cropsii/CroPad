@@ -238,8 +238,9 @@ static void edit(UI *u,u32 pressed){
     if(pressed&SCE_CTRL_LEFT)advance(&u->prefs,u->row,-1);
     if(pressed&(SCE_CTRL_RIGHT|SCE_CTRL_CROSS))advance(&u->prefs,u->row,1);
     if(pressed&SCE_CTRL_SQUARE){
-        u8 mode=u->prefs.ds;
+        u8 mode=u->prefs.ds, language=u->prefs.item[LANGUAGE];
         u->prefs=defaults;
+        u->prefs.item[LANGUAGE]=language;
         if(u->menu)u->prefs.ds=mode;
     }
     if(!u->menu && u->launch==1 && (pressed&SCE_CTRL_RTRIGGER))u->prefs.ds^=1;

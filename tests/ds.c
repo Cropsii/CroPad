@@ -108,9 +108,14 @@ static int sceCtrlPeekBufferPositive(int port,SceCtrlData *c,int n){
 int main(void){
     check_sdp();
     UI u={.launch=1,.prefs=defaults};
+    edit(&u,SCE_CTRL_UP);assert(u.row==LANGUAGE&&u.prefs.item[LANGUAGE]==ENGLISH);
+    edit(&u,SCE_CTRL_CROSS);assert(u.prefs.item[LANGUAGE]==RUSSIAN);
+    edit(&u,SCE_CTRL_SQUARE);assert(u.prefs.item[LANGUAGE]==RUSSIAN);
     edit(&u,SCE_CTRL_RTRIGGER);assert(u.prefs.ds);
     edit(&u,SCE_CTRL_LTRIGGER);assert(u.prefs.gyro);
     u.launch=0;u.menu=true;
+    edit(&u,SCE_CTRL_LEFT);assert(u.prefs.item[LANGUAGE]==ENGLISH&&u.prefs.gyro);
+    edit(&u,SCE_CTRL_DOWN);assert(u.row==0);
     edit(&u,SCE_CTRL_RTRIGGER);assert(u.prefs.ds);
     lookup=resolve_addr;bt_lock=enter_lock;bt_unlock=exit_lock;write_l2=fake_send;
     us=0xfffe0000u;
