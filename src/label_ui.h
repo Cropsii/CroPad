@@ -8,8 +8,10 @@ static const char *slot_name(const LabelView *v, bool ru) {
     };
     return v->slot && v->game.name.s[0] ? v->game.name.s : fallback[ru][v->slot];
 }
-static const char *label_button(int i) {
-    return i==LABEL_L ? "L / L1" : i==LABEL_R ? "R / R1" : zone_names[i];
+static const char *label_button(int position,u8 swaps) {
+    if (position==LABEL_L) return swaps&SWAP_L ? "L / L2" : "L / L1";
+    if (position==LABEL_R) return swaps&SWAP_R ? "R / R2" : "R / R1";
+    return zone_names[label_index(position,swaps)];
 }
 
 // Small, high-contrast symbols. The same shapes appear in the picker and in play.
@@ -63,8 +65,9 @@ static void hint_icon(int x,int y,int icon,u32 c,u32 bg) {
         break;
     }
 }
-static void zone_caption(Prefs p,const GameLabels *g,int i,int x,int y,bool on) {
-    bool disabled=p.item[i]==NONE, ru=p.item[LANGUAGE]==RUSSIAN;
+static void zone_caption(Prefs p,const GameLabels *g,int zone,u8 swaps,int x,int y,bool on) {
+    int i=label_index(zone,swaps);
+    bool disabled=p.item[zone]==NONE, ru=p.item[LANGUAGE]==RUSSIAN;
     u32 bg=on ? GOLD : disabled ? BG : PANEL;
     u32 ink=on ? BG : disabled ? EDGE : INK;
     u32 accent=on || disabled ? ink : GOLD;
@@ -72,11 +75,11 @@ static void zone_caption(Prefs p,const GameLabels *g,int i,int x,int y,bool on) 
     int icon=g->icon[i];
     if (!*s && !icon) {
         text(x+150,y+70,title,ALIGN_CENTER,ink,zone_names[i]);
-        mid(x+150,y+112,value(p,i),on || disabled ? ink : DIM);
+        mid(x+150,y+112,value(p,zone,swaps),on || disabled ? ink : DIM);
         return;
     }
     text(x+20,y+33,body,ALIGN_LEFT,ink,zone_names[i]);
-    text(x+280,y+33,small,ALIGN_RIGHT,on || disabled ? ink : DIM,value(p,i));
+    text(x+280,y+33,small,ALIGN_RIGHT,on || disabled ? ink : DIM,value(p,zone,swaps));
     rect(x+20,y+57,260,1,on ? BG : LINE);
     int room=icon ? 222 : 260;
     Font f=width(title,s)<=room ? title : width(body,s)<=room ? body : small;
@@ -84,11 +87,12 @@ static void zone_caption(Prefs p,const GameLabels *g,int i,int x,int y,bool on) 
     if (icon) hint_icon(*s ? start+12 : x+150,y+113,icon,accent,bg);
     if (*s) text(start+(icon ? 38 : 0),y+113,f,ALIGN_LEFT,accent,s);
 }
-static void shoulder_caption(const GameLabels *g,int i,int x,int y,bool on,bool ru) {
+static void shoulder_caption(const GameLabels *g,int position,u8 swaps,int x,int y,bool on,bool ru) {
+    int i=label_index(position,swaps);
     u32 bg=on ? GOLD : BG, fg=on ? BG : INK;
     box(x,y,300,36,6,on ? GOLD : EDGE);
     box(x+1,y+1,298,34,5,bg);
-    text(x+9,y+18,small,ALIGN_LEFT,fg,label_button(i));
+    text(x+9,y+18,small,ALIGN_LEFT,fg,label_button(position,swaps));
     rect(x+68,y+7,1,22,on ? BG : EDGE);
     const char *s=action_text(g,i,ru);
     if (g->icon[i]) hint_icon(x+86,y+18,g->icon[i],fg,bg);
@@ -103,7 +107,7 @@ static void keyboard_view(const LabelView *v,bool ru) {
     key(748,40,30,"R",INK);
     text(790,40,body,ALIGN_LEFT,DIM,v->russian ? "РУС" : "ENG");
     box(40,81,880,59,5,PANEL);
-    text(61,110,body,ALIGN_LEFT,DIM,v->row ? label_button(v->row-1) : tr(ru,"Game","Игра"));
+    text(61,110,body,ALIGN_LEFT,DIM,v->row ? label_button(v->row-1,v->swaps) : tr(ru,"Game","Игра"));
     text(160,110,title,ALIGN_LEFT,INK,v->draft.s);
     rect(162+width(title,v->draft.s),96,3,29,GOLD);
     char count[32];
@@ -135,53 +139,58 @@ static void label_editor(const UI *u) {
     const LabelView *v=&u->labels;
     bool ru=u->prefs.item[LANGUAGE]==RUSSIAN;
     if (v->typing) { keyboard_view(v,ru); return; }
-    text(32,38,title,ALIGN_LEFT,INK,tr(ru,"Game labels","Подписи кнопок"));
+    text(32,38,title,ALIGN_LEFT,INK,tr(ru,"L/R and labels","L/R и подписи"));
     key(536,38,31,"L",INK);
     key(898,38,31,"R",INK);
     mid(732,38,slot_name(v,ru),GOLD);
     rect(30,76,900,1,LINE);
 
-    text(748,109,small,ALIGN_CENTER,DIM,tr(ru,"PREVIEW","ПРЕДПРОСМОТР"));
     if (v->slot) {
         text(30,109,small,ALIGN_LEFT,DIM,tr(ru,"BUTTON","КНОПКА"));
-        text(161,109,small,ALIGN_LEFT,DIM,tr(ru,"LABEL","ПОДПИСЬ"));
-        text(458,109,small,ALIGN_CENTER,DIM,tr(ru,"ICON","ЗНАЧОК"));
+        text(137,109,small,ALIGN_LEFT,DIM,tr(ru,"LABEL","ПОДПИСЬ"));
+        text(419,109,small,ALIGN_CENTER,DIM,tr(ru,"ICON","ЗНАЧОК"));
         for (int row=0; row<=LABEL_BUTTONS; row++) {
-            int i=row-1,y=151+row*47;
+            int i=label_index(row-1,v->swaps),y=151+row*47;
             bool selected=row==v->row;
             u32 bg=selected ? GOLD : BG;
-            if (selected) box(30,y-21,484,42,4,bg);
+            if (selected) box(30,y-21,430,42,4,bg);
             const char *s=i<0 ? slot_name(v,ru) : action_text(&v->game,i,ru);
-            text(46,y,body,ALIGN_LEFT,selected ? BG : INK,i<0 ? tr(ru,"Game","Игра") : label_button(i));
-            text(161,y,body,ALIGN_LEFT,selected ? BG : *s ? INK : EDGE,*s ? s : "-");
+            text(46,y,body,ALIGN_LEFT,selected ? BG : INK,i<0 ? tr(ru,"Game","Игра") : label_button(row-1,v->swaps));
+            text(137,y,width(body,s)>238 ? small : body,ALIGN_LEFT,selected ? BG : *s ? INK : EDGE,*s ? s : "-");
             if (i<0) continue;
-            if (selected) { chevron(421,y,-1,BG); chevron(495,y,1,BG); }
-            if (v->game.icon[i]) hint_icon(458,y,v->game.icon[i],selected ? BG : GOLD,bg);
-            else mid(458,y,"-",selected ? BG : EDGE);
+            if (selected) { chevron(386,y,-1,BG); chevron(449,y,1,BG); }
+            if (v->game.icon[i]) hint_icon(419,y,v->game.icon[i],selected ? BG : GOLD,bg);
+            else mid(419,y,"-",selected ? BG : EDGE);
         }
     } else {
         text(32,196,title,ALIGN_LEFT,INK,tr(ru,"Labels are off","Подписи выключены"));
-        text(32,257,body,ALIGN_LEFT,DIM,tr(ru,"L and R switch between six games.","Кнопками L и R выбери одну из шести игр."));
-        text(32,294,body,ALIGN_LEFT,DIM,tr(ru,"Each game has its own labels and icons.","Для каждой игры свои подписи и значки."));
+        text(32,257,body,ALIGN_LEFT,DIM,tr(ru,"Choose one of six games.","Выбери одну из шести игр."));
+        text(32,294,body,ALIGN_LEFT,DIM,tr(ru,"Each game saves its own L/R layout.","У каждой игры своя раскладка L/R."));
         face(43,372,2,7,GOLD,BG);
         text(68,372,body,ALIGN_LEFT,GOLD,tr(ru,"Choose slot 1","Выбрать первую игру"));
         text(68,407,body,ALIGN_LEFT,INK,v->game.name.s[0] ? v->game.name.s : tr(ru,"Game 1","Игра 1"));
     }
-    rect(553,103,1,349,LINE);
-    int i=v->row ? v->row-1 : 0;
-    int zone=i>=LABEL_L ? i-LABEL_L : i;
-    const GameLabels *g=&v->game;
-    u32 mask=masks[zone];
-    box(598,143,300,174,8,u->b&mask ? GOLD : u->prefs.item[zone]==NONE ? BG : PANEL);
-    zone_caption(u->prefs,g,zone,598,143,u->b&mask);
-    int shoulder=LABEL_L+zone%2;
-    shoulder_caption(g,shoulder,598,327,u->b&(16<<(zone%2)),ru);
-    text(748,410,small,ALIGN_CENTER,DIM,tr(ru,"Labels do not change game input.","Подписи не меняют управление."));
-    if (v->slot) {
-        char status[80];
-        snprintf(status,sizeof status,tr(ru,"L / R    Game %d of %d","L / R    Игра %d из %d"),v->slot,GAME_SLOTS);
-        text(748,437,small,ALIGN_CENTER,DIM,status);
+    rect(479,98,1,356,LINE);
+    int position=v->row-1;
+    console_view(*u,504,137,position);
+    if (v->slot && position>=0) {
+        int i=label_index(position,v->swaps);
+        const char *caption=action_text(&v->game,i,ru);
+        int icon=v->game.icon[i];
+        box(504,345,432,50,5,PANEL);
+        text(523,370,body,ALIGN_LEFT,INK,label_button(position,v->swaps));
+        rect(601,354,1,32,EDGE);
+        if (icon) hint_icon(630,370,icon,GOLD,PANEL);
+        if (!*caption && !icon)
+            caption=position>=LABEL_L ? tr(ru,"Shoulder button","Кнопка на корпусе") :
+                value(u->prefs,position,v->swaps);
+        text(icon ? 655 : 623,370,body,ALIGN_LEFT,GOLD,caption);
+    } else {
+        mid(720,370,tr(ru,"L and R switch games","L и R переключают игры"),DIM);
     }
+    face(520,434,0,8,GOLD,BG);
+    text(547,434,small,ALIGN_LEFT,GOLD,tr(ru,"Change L/R layout","Сменить раскладку L/R"));
+    text(926,434,body,ALIGN_RIGHT,INK,value(u->prefs,LAYOUT,v->swaps));
     rect(30,481,900,1,LINE);
     face(42,509,1,8,INK,BG);
     text(64,509,small,ALIGN_LEFT,INK,tr(ru,"Back","Назад"));

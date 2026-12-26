@@ -51,6 +51,22 @@ int main(int argc,char **argv){
      }
    }
  }
+ if(argc>1&&(!strcmp(argv[1],"triggers")||!strcmp(argv[1],"layout")||!strcmp(argv[1],"shooter"))){
+   bool ru=u.prefs.item[LANGUAGE]==RUSSIAN;
+   LabelBank bank=initial_labels;
+   bank.slot=2;bank.swaps[2]=SWAP_BOTH;
+   GameLabels *g=&bank.games[1];
+   strcpy(g->name.s,"RoR 2");
+   strcpy(g->action[LABEL_R2].s,ru ? "Огонь" : "Fire");
+   strcpy(g->action[LABEL_R].s,ru ? "Доп. атака" : "Secondary");
+   g->icon[LABEL_R2]=ICON_TARGET;
+   select_game(&u.labels,&bank);
+   if(!strcmp(argv[1],"shooter")){u.st=LIVE;u.b|=32;}
+   else {
+     u.launch=1;u.row=LAYOUT;
+     u.labels.open=!strcmp(argv[1],"triggers");u.labels.row=LABEL_R+1;
+   }
+ }
  if(argc>1&&(!strcmp(argv[1],"icon")||!strcmp(argv[1],"gate")||!strcmp(argv[1],"background")))
    artwork(argv[1]);
  else draw(u);

@@ -20,8 +20,8 @@ static void *resolve_addr(void *ignored, int kind, u32 a,u32 b){
     if(a==987){++other_lookups;return &other;}
     return available&&a==123&&b==0x45?&address:NULL;
 }
-static int enter_lock(void){return 0;}
-static void exit_lock(void){}
+static int enter_lock(void){assert(!bt_locked);bt_locked=1;return 0;}
+static void exit_lock(void){bt_locked=0;}
 static int fake_send(void *dst,int cid,const char *fmt,const void *bytes,int n){
     assert(dst==&address&&!strcmp(fmt,"#"));
 #ifdef DS_SIM
@@ -70,7 +70,7 @@ static void join(void){
     assert(linked&&(route&EMPTY_OK)&&!pad.armed&&!pending);
 }
 static void finish_stop(void){
-    if(active==STOPPING){
+    if(active==STOPPING || active==STOPPING_PC){
         if(!deferred.id)tick(clock_us,1);
         scanning=0;clear_previous();
         deferred=(SceBtEvent){0};forget();active=STOPPED;

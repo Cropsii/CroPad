@@ -27,7 +27,7 @@ static int (*write_l2)(void *, int, const char *, const void *, int);
 static void *bt_state;
 static _Atomic u32 nid;
 static tai_hook_ref_t ref;
-enum { STOPPED, RUNNING, INITIALIZING, STOPPING, CLEANUP_FAILED };
+enum { STOPPED, RUNNING, INITIALIZING, STOPPING, STOPPING_PC, CLEANUP_FAILED };
 static SceUID hook = -1;
 static _Atomic int active, scan_rc, cb_status, session_error, quit;
 static _Atomic u32 heartbeat;
@@ -152,6 +152,20 @@ enum { ECHO_SENT=0x4000, ECHO_OK=0x8000, ECHO_OTHER=0x10000,
        WANT_CTRL=0x4000000, WANT_INTR=0x8000000, SDP_ERROR=0x10000000 };
 static u32 peer_a, peer_b;
 static int linked;
+// A media refusal is best effort. Never let it consume a HID queue slot.
+static u8 media_reply[12];
+static _Atomic int media_refusals, disconnect_result;
+static bool confirmed_pc(void) {
+    return linked && pad.armed && previous.set && !previous.waiting &&
+           previous_allows(peer_a,peer_b) && !removed && !final_flags &&
+           valid_pc(last_good) && same_pc(last_good,(PC){peer_a,peer_b,selected_ds});
+}
+static bool controller_link(void) {
+    // A saved PC can negotiate media before its HID channels are ready.
+    // Require a fresh route match for this explicit reconnect, never a scan.
+    return confirmed_pc() || (linked && dial.once && dial.fresh && previous.set &&
+           previous.waiting && previous_allows(peer_a,peer_b) && !removed && !final_flags);
+}
 // Per-window diagnostic bits only. Never log handles, pointers or MACs.
 enum { EVENT=1, VALID_ADDR=2, REQUEST=4, LOCK_ERROR=8, NO_ADDR=16,
        NOT_FOUND=32, DIFFERENT=64, MATCHED=128, SENT=256, LOST=512,
@@ -173,6 +187,7 @@ static void forget(void) {
     wait_previous();
     invalidate_input();
     pending=0;
+    media_reply[1]=0;
     peer_tag = tx_tag = 0;
     acl = 0;
     memset(&echo,0,sizeof echo);
@@ -217,6 +232,16 @@ static int rx(void *conn, const u8 *f, int n) {
                     } else echo.retry=1;
                     used=1;
                 } else route|=ECHO_OTHER;
+            }
+            // Only a new standalone AVDTP Connection Request from the active
+            // game PC. Never claim a different ACL or an existing audio stream.
+            if (!used && active==RUNNING && cid==1 && len==8 && f[8]==2 && f[9] &&
+                f[10]==4 && !f[11] && f[12]==0x19 && !f[13] && (f[14]+256*f[15])>=64 &&
+                peer_tag==(uintptr_t)conn && h==acl && controller_link() && !media_reply[1]) {
+                // L2CAP Connection Response: PSM not supported, echo the source CID.
+                u8 reply[]={3,f[9],8,0,0,0,f[14],f[15],2,0,0,0};
+                memcpy(media_reply,reply,sizeof reply);
+                used=1;
             }
             if (!used && active == RUNNING &&
                 (peer_tag ? (acl==h && (peer_tag==(uintptr_t)conn || echo.confirmed)) : may_listen()) &&
@@ -343,6 +368,7 @@ static void tick(u32 now, int stopping) {
         route |= EXPIRED_REQUEST;
         forget();
     }
+    PC release={0};
     bool initiating=dial.once && dial.fresh && previous.waiting && !stopping;
     int have_peer = peer_tag != 0 || initiating;
     drop();
@@ -501,10 +527,15 @@ static void tick(u32 now, int stopping) {
             }
         }
     }
+    if (!stopping && media_reply[1]) {
+        if (controller_link() && wire(conn,1,media_reply,sizeof media_reply)>=0) ++media_refusals;
+        media_reply[1]=0;
+    }
     if (stopping) {
-        // Refresh a verified, still live address for a manual reopen on
-        // this ACL, including games longer than the 180 s candidate TTL.
-        if (previous.set && !final_flags) remember(peer_a,peer_b);
+        // The locked lookup above must still match this confirmed session.
+        // An app-supplied address or a scan match alone is insufficient.
+        if (active==STOPPING_PC && confirmed_pc()) release=last_good;
+        else if (previous.set && !final_flags) remember(peer_a,peer_b);
         for (int i = 2; i >= 0; i--) {
             u16 id = pad.ch[i].peer;
             if (!id)
@@ -517,6 +548,14 @@ static void tick(u32 now, int stopping) {
 end:
     drop();
     bt_unlock();
+    // SceBt can take its own lock. Request release only after neutral and
+    // channel close, outside both locks, without deleting the pairing.
+    if (valid_pc(release)) {
+        int rc=ksceBtStartDisconnect(release.a,release.b);
+        disconnect_result=rc<0 ? rc : 0;
+        if (rc>=0) for(int j=0;j<16;j++)
+            if(seen[j].a==release.a && seen[j].b==release.b) seen[j]=(Address){0};
+    }
 }
 static int timed_out(u32 now) {
     // Let the app persist the final startup record before the first live input sample.
@@ -735,7 +774,7 @@ static int worker(SceSize size, void *arg) {
         } else if (phase == RUNNING) {
             service(now);
         }
-        if (active == STOPPING) {
+        if (active == STOPPING || active == STOPPING_PC) {
             if (hook >= 0 && !deferred.id)
                 tick(now, 1);
             int rc = detach_bt();
@@ -780,10 +819,13 @@ static int dispatch(int op, u32 b, u32 a) {
         return init_result;
     if (op == INIT_DETAIL)
         return (int)init_detail;
+    if (op == PC_DISCONNECT) return disconnect_result;
+    if (op == MEDIA_REFUSALS) return media_refusals;
     if (op == END) {
         int phase = active;
         while (phase == RUNNING || phase == INITIALIZING) {
-            if (atomic_compare_exchange_weak(&active, &phase, STOPPING))
+            int stop=phase==RUNNING && b==END_PC ? STOPPING_PC : STOPPING;
+            if (atomic_compare_exchange_weak(&active, &phase, stop))
                 break;
         }
         return 0;
@@ -848,6 +890,8 @@ static int dispatch(int op, u32 b, u32 a) {
             clear_previous();
             deferred=(SceBtEvent){0};
             final_flags=returns=0;
+            disconnect_result=1; // No confirmed PC released.
+            media_refusals=0;
             tx_busy_count=tx_recovered=channel_retries=retry_wait=0;
             flow=(Pressure){0};
             dial=(Dial){0};last_good=(PC){0};removed=false;

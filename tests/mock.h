@@ -32,6 +32,12 @@ static int ksceBtSetInquiryScan(int enable_scan){
 }
 static unsigned dial_calls, last_a,last_b;
 static int page_result;
+static int disconnect_calls,disconnect_rc,bt_locked;
+static int ksceBtStartDisconnect(unsigned int a,unsigned int b){
+    assert(!bt_locked && a==123 && b==0x45);
+    ++disconnect_calls;
+    return disconnect_rc;
+}
 static int ksceBtStartConnect(unsigned int a,unsigned int b){
     last_a=a;last_b=b;dial_calls++;return page_result;
 }

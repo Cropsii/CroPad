@@ -82,7 +82,10 @@ require("GetRegisteredInfo" not in symbols and "cached_devices" not in symbols,"
 require("ksceBtReadEvent" in symbols, "event import")
 require(b"BT_EVENTS_ONLY" in Path("build/live.elf").read_bytes(),"event stage")
 print("OK event-only driver, no registered-device imports")
-for symbol in ("scePowerRequestDisplayOn", "scePowerRequestDisplayOff", "sceTouchPeek", "sceKernelCreateThread", "sceKernelWaitThreadEnd"):
+live_symbols=subprocess.check_output(["arm-vita-eabi-nm","build/live.elf"],text=True)
+require("scePowerRequestDisplayOff" not in live_symbols and "scePowerRequestDisplayOn" not in live_symbols,
+        "display power changes can disable input")
+for symbol in ("sceTouchPeek", "sceKernelCreateThread", "sceKernelWaitThreadEnd"):
     require(symbol in subprocess.check_output(["arm-vita-eabi-nm","build/live.elf"],text=True),symbol)
 require(b"CroPad.cfg" in Path("build/launch.elf").read_bytes() and
         b"CroPad.cfg" in Path("build/live.elf").read_bytes(),"saved settings")
@@ -91,9 +94,9 @@ for app in ("launch", "live"):
 print("OK display controls, labels and settings in release payloads")
 bt_calls=set(re.findall(r"\bksceBt\w+",symbols))
 require(bt_calls=={"ksceBtGetConfiguration","ksceBtReadEvent","ksceBtRegisterCallback",
-    "ksceBtSetInquiryScan","ksceBtUnregisterCallback","ksceBtStartConnect"},"unexpected Bluetooth imports")
+    "ksceBtSetInquiryScan","ksceBtUnregisterCallback","ksceBtStartConnect","ksceBtStartDisconnect"},"unexpected Bluetooth imports")
 require(b"cro27Call" not in Path("build/live.elf").read_bytes(),"old kernel bridge")
-print("OK only approved Bluetooth imports including StartConnect, versioned reconnect interface")
+print("OK only approved Bluetooth imports including StartConnect/StartDisconnect, versioned reconnect interface")
 
 for metric in (b"INPUT_HZ", b"HID_HZ", b"INPUT_GAP_US", b"DISPLAY_THREAD", b"CPD4", b"DS4_PROFILE", b"DS4_EXTENDED"):
     require(metric in Path("build/live.elf").read_bytes(),"rate control and renderer")

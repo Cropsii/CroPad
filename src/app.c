@@ -189,9 +189,9 @@ log_error:
     return STORAGE_ERROR;
 }
 
-static int stop_bluetooth(StartupLog *log) {
+static int stop_bluetooth(StartupLog *log,bool release_pc) {
     log_before(log, "DRIVER_END");
-    int rc = get(END);
+    int rc = cro141Call(END,release_pc ? END_PC : END_CHANNELS,0);
     log_after(log, "DRIVER_END", rc, 0);
     log_before(log, "DRIVER_IDLE");
     for (int i = 0; i < 200; ++i) {
@@ -204,6 +204,8 @@ static int stop_bluetooth(StartupLog *log) {
         rc = -117;
     if (log_after(log, "DRIVER_IDLE", rc, rc < 0 ? (unsigned)get(LASTERR) : 0) < 0 && rc == 1)
         return STORAGE_ERROR;
+    if (rc==1 && release_pc)
+        log_after(log,"PC_DISCONNECT",get(PC_DISCONNECT),(unsigned)get(MEDIA_REFUSALS));
     return rc == 1 ? 0 : rc;
 }
 #endif
@@ -239,14 +241,15 @@ static bool store_settings(Prefs p, const LabelBank *bank, bool dirty) {
 
 // Returns true only for a committed change. The draft stays out of the saved bank.
 static bool edit_labels(LabelView *v, LabelBank *bank, bool ru, u32 pressed, bool done, int tapped) {
+    int i=label_index(v->row-1,v->swaps);
     if (v->typing) {
         if (pressed&SCE_CTRL_CIRCLE) { v->typing=false; return false; }
         if (done) {
             v->typing=false;
             if (!v->row) v->game.name=v->draft;
             else {
-                v->game.action[v->row-1]=v->draft;
-                if (v->row==LABEL_L2+1) v->game.active_item=0;
+                v->game.action[i]=v->draft;
+                if (i==LABEL_L2) v->game.active_item=0;
             }
             bank->games[v->slot-1]=v->game;
             return true;
@@ -273,10 +276,15 @@ static bool edit_labels(LabelView *v, LabelBank *bank, bool ru, u32 pressed, boo
         v->row=0;
         return true;
     }
+    if (pressed&SCE_CTRL_TRIANGLE) {
+        v->swaps=next_layout(v->swaps,1);
+        bank->swaps[v->slot]=v->swaps;
+        return true;
+    }
     if (!v->slot) return false;
     if (pressed&SCE_CTRL_UP) v->row=(v->row+LABEL_BUTTONS)%(LABEL_BUTTONS+1);
     if (pressed&SCE_CTRL_DOWN) v->row=(v->row+1)%(LABEL_BUTTONS+1);
-    int i=v->row-1;
+    i=label_index(v->row-1,v->swaps);
     if (pressed&SCE_CTRL_CROSS) {
         v->typing=true;
         v->cursor=0;
@@ -302,11 +310,13 @@ static bool edit_labels(LabelView *v, LabelBank *bank, bool ru, u32 pressed, boo
 static void edit(UI *u,u32 pressed){
     if(pressed&SCE_CTRL_UP)u->row=(u->row+NROWS-1)%NROWS;
     if(pressed&SCE_CTRL_DOWN)u->row=(u->row+1)%NROWS;
-    if(pressed&SCE_CTRL_LEFT)advance(&u->prefs,u->row,-1);
-    if(pressed&(SCE_CTRL_RIGHT|SCE_CTRL_CROSS))advance(&u->prefs,u->row,1);
+    int dir=!!(pressed&(SCE_CTRL_RIGHT|SCE_CTRL_CROSS))-!!(pressed&SCE_CTRL_LEFT);
+    if(u->row==LAYOUT)u->labels.swaps=next_layout(u->labels.swaps,dir);
+    else if(dir)advance(&u->prefs,u->row,dir);
     if(pressed&SCE_CTRL_SQUARE){
         u8 mode=u->prefs.ds, language=u->prefs.item[LANGUAGE];
         u->prefs=defaults;
+        u->labels.swaps=0;
         u->prefs.item[LANGUAGE]=language;
         if(u->menu)u->prefs.ds=mode;
     }
@@ -338,16 +348,10 @@ static TouchSample read_panel(int port,int top,int bottom){
     return sample;
 }
 #ifndef LAUNCHER
-static bool power_requested;
-static void set_display(bool dark,bool black){
-    if(dark){
-        memset(fb.base,0,sizeof screen);
-        if(!black)power_requested=scePowerRequestDisplayOff()>=0;
-    }else{
-        if(power_requested)scePowerRequestDisplayOn();
-        power_requested=false;
-        sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
-    }
+// Hardware display-off can suppress Vita input. Only blank the framebuffer.
+static void set_display(bool dark){
+    if(dark)memset(fb.base,0,sizeof screen);
+    else sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
 }
 #include "render.h"
 #endif
@@ -521,7 +525,13 @@ int main(void) {
             } else if (pressed==SCE_CTRL_CIRCLE) {
                 u.labels.open=true;
                 u.labels.row=0;
-            } else edit(&u,pressed);
+            } else {
+                edit(&u,pressed);
+                if (bank.swaps[bank.slot]!=u.labels.swaps) {
+                    bank.swaps[bank.slot]=u.labels.swaps;
+                    labels_dirty=true;
+                }
+            }
         }
         touched=front.any;
         u.saved=valid_pc(saved)&&saved.profile==u.prefs.ds;
@@ -594,7 +604,7 @@ int main(void) {
         // Never install a second callback over a running or stopping one.
         if(cancel||(restart&&!u.launch)){
             u.menu=false;
-            u.err=stop_bluetooth(&log);
+            u.err=stop_bluetooth(&log,cancel);
             save_window(&log);
             if(!u.err){
                 bool wrote=finish_pc(&log,&saved,u.prefs.ds);
@@ -636,7 +646,7 @@ int main(void) {
             shortcut=(Shortcut){0};
             paint=0;
             if(u.err){
-                int stopped=stop_bluetooth(&log);
+                int stopped=stop_bluetooth(&log,false);
                 if(stopped<0)u.err=stopped;
             }
         }
@@ -652,7 +662,10 @@ int main(void) {
             u32 digital=game_keys(&shortcut,c.buttons,mute,t);
             u32 input=mute?8u<<16:buttons(digital,zones&~blocked_zones);
             u32 analog=mute?CENTER:release_sticks(u.a,&blocked_sticks);
-            if(!mute){u.b=input;u.a=analog;}
+            if(!mute){
+                u.b=input;u.a=analog;
+                input=map_shoulders(input,u.labels.swaps);
+            }
             // Bind the press AND the release to the previously displayed link.
             if(!wait && u.ready && !(u.st&(LIVE|PAUSED)) && (pressed&SCE_CTRL_CROSS)){
                 confirm=true;
@@ -735,7 +748,7 @@ int main(void) {
         u.sensor_error=motion.failed;
         if(display_step(&display,u.prefs,playing,u.prefs.ds?front.screen:front.center,wake,t)) paint=0;
         // These are cumulative driver counters. Query them at a lower rate
-        // than the input path, including when the display is off.
+        // than the input path, including while the framebuffer is black.
         int tx=-1;
         if(session_started && !u.launch && !u.err) {
             if(!stats || t-stats>=125000u) {
@@ -756,8 +769,7 @@ int main(void) {
                     v=get(REMAINING);
                     if(v>=0)u.remaining=v;
                 }
-                sceKernelPowerTick(display.dark?SCE_KERNEL_POWER_TICK_DISABLE_AUTO_SUSPEND:
-                                                 SCE_KERNEL_POWER_TICK_DEFAULT);
+                sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
             }
             if(playing && need_tx(&meter,t)){
                 tx=get(REPORTS);
@@ -816,7 +828,7 @@ int main(void) {
     if (bound) {
         int final_tx=get(REPORTS);
         if(final_tx>0 && (unsigned)final_tx>max_tx)max_tx=final_tx;
-        rc = stop_bluetooth(&log);
+        rc = stop_bluetooth(&log,session_started);
         // Persist after the worker stops. No disk sync on the input path.
         if (session_started) {
             save_window(&log);

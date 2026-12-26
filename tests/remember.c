@@ -80,6 +80,10 @@ static int sceCtrlPeekBufferPositive(int port,SceCtrlData *c,int n){
             }
             service(clock_us);
             assert(linked && !pad.armed && dial.phase==D_CTRL);
+            inbound(1,(u8[]){2,55,4,0,0x19,0,0x68,0},8);
+            assert(media_reply[1]==55 && !media_refusals && !pending);
+            service(clock_us);
+            assert(!media_reply[1] && media_refusals==1 && !pad.armed);
             response(1);response(2);
             assert(dial.phase==D_READY && !pad.armed);
             assert(dispatch(RESUME_PC,generation+1,0)==-10 && !enable);
@@ -122,11 +126,12 @@ int main(void){
         assert(!run_app());
         assert(mock_pc.a==123&&mock_pc.b==0x45&&mock_pc.profile==selected_ds);
         assert(!linked && !active && !pad.armed);
+        assert(disconnect_calls==(pass<3 ? pass+1 : 3));
     }
     // A user disconnects a working session, forgets the PC, then exits.
     // The final cleanup must not resurrect the consumed session result.
     pass=5;frame=0;us=0;
     assert(!run_app());
-    assert(!valid_pc(mock_pc));
+    assert(!valid_pc(mock_pc) && disconnect_calls==4);
     printf("OK %s: first consent, four cold starts, active HID, existing ACL, failed page, manual search, timeout, forget and no other host\n",selected_ds?"DS4":"HID");
 }

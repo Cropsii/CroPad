@@ -38,6 +38,16 @@ static void test_label_store(void) {
     a.slot=GAME_SLOTS;
     strcpy(a.games[GAME_SLOTS-1].action[LABEL_L].s,"Бомба");
     a.games[GAME_SLOTS-1].icon[LABEL_L]=ICON_BOMB;
+    // A real CPL1 has no layout bytes. Upgrade in place without losing captions.
+    u8 legacy[CPL1_SIZE]={'C','P','L','1'};
+    memcpy(legacy+4,&a,CPL1_SIZE-5);
+    legacy[CPL1_SIZE-1]=cfg_check(legacy,CPL1_SIZE-1);
+    FILE *old=fopen(LABEL_FILE,"wb");
+    assert(old && fwrite(legacy,1,sizeof legacy,old)==sizeof legacy && !fclose(old));
+    load_labels(&b);
+    assert(!memcmp(&a,&b,sizeof a));
+    a.swaps[GAME_SLOTS]=SWAP_BOTH;
+    a.swaps[0]=SWAP_R;
     assert(store_labels(&a));
     b=a;
     b.slot=2;
@@ -53,12 +63,13 @@ static void test_label_store(void) {
     load_labels(&saved);
     assert(!memcmp(&saved,&b,sizeof b));
     // Even correctly checksummed files with invalid slots, icons or UTF-8 are rejected.
-    for (int i=0;i<4;i++) {
+    for (int i=0;i<5;i++) {
         LabelBank bad=b;
         if (i==0) bad.slot=GAME_SLOTS+1;
         if (i==1) bad.games[0].icon[LABEL_L]=ICON_COUNT;
         if (i==2) memset(bad.games[2].name.s,'a',sizeof(Caption));
         if (i==3) bad.games[2].action[2].s[0]=(char)0xd1;
+        if (i==4) bad.swaps[0]=4;
         assert(!store_labels(&bad));
     }
     FILE *f=fopen(LABEL_FILE,"wb");

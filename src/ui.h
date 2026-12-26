@@ -25,18 +25,19 @@ typedef struct {
 static const char *tr(bool ru, const char *en, const char *rus) {
     return ru ? rus : en;
 }
-static const char *const zone_names[] = {"L2", "R2", "L3", "R3"};
+static const char *const zone_names[] = {"L2", "R2", "L3", "R3", "L1", "R1"};
 static const char *row_name(bool ru, int i) {
     switch (i) {
     case DEAD: return tr(ru,"Stick deadzone","Мёртвая зона");
-    case TIMER: return tr(ru,"Screen timeout","Гасить через");
-    case BLACK: return tr(ru,"Screen mode","Режим экрана");
+    case TIMER: return tr(ru,"Blank after","Чёрный экран");
+    case LAYOUT: return tr(ru,"Physical L / R","Кнопки L / R");
     case RATE: return tr(ru,"Polling rate","Частота опроса");
     case LANGUAGE: return "Language / Язык";
     default: return zone_names[i];
     }
 }
-static const char *value(Prefs p, int i) {
+static const char *value(Prefs p, int i, u8 swaps) {
+    static const char *const layouts[]={"L1 / R1","L2 / R1","L1 / R2","L2 / R2"};
     static const char *const sides[][4] = {
         {"Rear","Front","Both","Off"}, {"Сзади","Экран","Обе","Выкл."}
     };
@@ -52,7 +53,7 @@ static const char *value(Prefs p, int i) {
     switch (i) {
     case DEAD: return dead[n];
     case TIMER: return times[ru][n];
-    case BLACK: return n ? tr(ru,"Black screen","Чёрный фон") : tr(ru,"Power off","Отключение");
+    case LAYOUT: return layouts[swaps];
     case RATE: return rates[ru][n];
     case LANGUAGE: return tr(ru,"English","Русский");
     default: return sides[ru][n];
@@ -147,12 +148,14 @@ static void buttons_view(u32 b, int lx, int rx, int y, bool compact) {
 }
 
 // Scaled console view. The inset screen mirrors the four touch assignments.
-static void console_view(UI u) {
-    int x = 499, y = 163;
+static void console_view(UI u, int x, int y, int position) {
     for (int i = 0; i < 2; i++) {
         int sx = x+24+i*314;
-        box(sx,y-8,70,24,11,EDGE);
-        box(sx+2,y-6,66,21,9,u.b & (16<<i) ? GOLD : LINE);
+        bool selected=position==LABEL_L+i;
+        text(sx+35,y-26,small,ALIGN_CENTER,selected || (u.labels.swaps&(1<<i)) ? GOLD : DIM,
+             zone_names[label_index(LABEL_L+i,u.labels.swaps)]);
+        box(sx,y-8,70,24,11,selected ? GOLD : EDGE);
+        box(sx+2,y-6,66,21,9,selected || (u.b & (16<<i)) ? GOLD : LINE);
     }
     box(x,y,432,192,78,EDGE);
     box(x+2,y+2,428,188,76,BLACK_INK);
@@ -164,12 +167,12 @@ static void console_view(UI u) {
     for (int i = 0; i < 4; i++) {
         int cx = x+95+(i%2)*122, cy = y+20+(i/2)*77;
         bool pressed = (u.b & masks[i]) != 0;
-        bool selected = i == u.row;
+        bool selected = i == position;
         u32 color = selected || pressed ? GOLD : LINE;
         rect(cx,cy,120,75,color);
         if (!pressed) rect(cx+2,cy+2,116,71,selected ? RGB(0x363022) : BG);
-        mid(cx+60,cy+24,zone_names[i],pressed ? BG : selected ? GOLD : INK);
-        text(cx+60,cy+51,small,ALIGN_CENTER,pressed ? BG : DIM,value(u.prefs,i));
+        mid(cx+60,cy+24,zone_names[label_index(i,u.labels.swaps)],pressed ? BG : selected ? GOLD : INK);
+        text(cx+60,cy+51,small,ALIGN_CENTER,pressed ? BG : DIM,value(u.prefs,i,u.labels.swaps));
     }
     buttons_view(u.b,x+45,x+387,y+64,true);
     stick(x+55,y+123,21,u.a,u.a>>8);
@@ -194,7 +197,7 @@ static void settings_view(UI u) {
     bool ru = u.prefs.item[LANGUAGE] == RUSSIAN;
     header(u);
     text(32,102,small,ALIGN_LEFT,DIM,tr(ru,"SETTINGS","НАСТРОЙКИ"));
-    const char *label_menu=tr(ru,"Game labels","Подписи");
+    const char *label_menu=tr(ru,"L/R and labels","L/R и подписи");
     face(432-width(small,label_menu)-18,102,1,8,GOLD,BG);
     text(432,102,small,ALIGN_RIGHT,GOLD,label_menu);
     text(500,102,small,ALIGN_LEFT,DIM,tr(ru,"INPUT TEST","ПРОВЕРКА КНОПОК"));
@@ -209,10 +212,10 @@ static void settings_view(UI u) {
             chevron(246,y,-1,BG);
             chevron(415,y,1,BG);
         }
-        text(46,y,body,ALIGN_LEFT,active ? BG : INK,row_name(ru,i));
-        mid(331,y,value(u.prefs,i),active ? BG : DIM);
+        text(46,y,body,ALIGN_LEFT,active ? BG : INK,i<4 ? zone_names[label_index(i,u.labels.swaps)] : row_name(ru,i));
+        mid(331,y,value(u.prefs,i,u.labels.swaps),active ? BG : DIM);
     }
-    console_view(u);
+    console_view(u,499,163,u.row<4 ? u.row : -1);
     const char *issue = u.record_error ? tr(ru,"Could not save changes","Не удалось сохранить изменения") :
         u.no_front ? tr(ru,"Touchscreen unavailable","Сенсорный экран недоступен") :
         u.no_back ? tr(ru,"Rear touch pad unavailable","Задняя панель недоступна") : NULL;
@@ -252,7 +255,7 @@ static void game_zone(UI u, int i) {
     u32 fg = pressed ? BG : disabled ? EDGE : INK;
     box(x,y,300,174,8,bg);
     if (u.labels.slot) {
-        zone_caption(u.prefs,&u.labels.game,i,x,y,pressed);
+        zone_caption(u.prefs,&u.labels.game,i,u.labels.swaps,x,y,pressed);
         return;
     }
     // Outer corner marks distinguish the touch targets from the physical buttons.
@@ -261,8 +264,8 @@ static void game_zone(UI u, int i) {
     u32 accent = pressed ? BG : disabled ? LINE : GOLD;
     stroke(cx,cy,dx*20,0,1,accent);
     stroke(cx,cy,0,dy*20,1,accent);
-    text(x+150,y+70,title,ALIGN_CENTER,fg,zone_names[i]);
-    mid(x+150,y+112,value(u.prefs,i),pressed || disabled ? fg : DIM);
+    text(x+150,y+70,title,ALIGN_CENTER,fg,zone_names[label_index(i,u.labels.swaps)]);
+    mid(x+150,y+112,value(u.prefs,i,u.labels.swaps),pressed || disabled ? fg : DIM);
 }
 static void game_status(UI u, bool ru) {
     char s[96];
@@ -278,7 +281,7 @@ static void game_status(UI u, bool ru) {
     text(480,84,small,ALIGN_CENTER,DIM,u.labels.slot ? slot_name(&u.labels,ru) :
          tr(ru,"POLLING RATE","ЧАСТОТА ОПРОСА"));
     snprintf(s,sizeof s,tr(ru,"%u Hz","%u Гц"),(unsigned)u.rates.reads);
-    text(480,118,title,ALIGN_CENTER,GOLD,u.rates.valid ? s : value(u.prefs,RATE));
+    text(480,118,title,ALIGN_CENTER,GOLD,u.rates.valid ? s : value(u.prefs,RATE,u.labels.swaps));
     if (u.rates.valid) {
         if (u.rates.stamps)
             snprintf(s,sizeof s,tr(ru,"New  %u/s     HID  %u/s","Новых  %u/с     HID  %u/с"),
@@ -315,7 +318,7 @@ static void ds_controls(UI u, bool ru) {
         mid(x+68,446,i ? tr(ru,"Click","Клик") : "PS",pressed ? BG : INK);
     }
     box(336,477,288,53,5,PANEL);
-    text(480,503,small,ALIGN_CENTER,DIM,tr(ru,"Hold to turn screen off","Удержать для гашения"));
+    text(480,503,small,ALIGN_CENTER,DIM,tr(ru,"Hold for black screen","Удержать для чёрного экрана"));
 }
 static void game(UI u) {
     bool ru = u.prefs.item[LANGUAGE] == RUSSIAN;
@@ -323,13 +326,14 @@ static void game(UI u) {
     game_status(u,ru);
     int y=u.labels.slot ? 289 : 272;
     if (u.labels.slot) {
-        shoulder_caption(&u.labels.game,LABEL_L,12,195,u.b&16,ru);
-        shoulder_caption(&u.labels.game,LABEL_R,648,195,u.b&32,ru);
+        shoulder_caption(&u.labels.game,LABEL_L,u.labels.swaps,12,195,u.b&16,ru);
+        shoulder_caption(&u.labels.game,LABEL_R,u.labels.swaps,648,195,u.b&32,ru);
     }
     stick(92,y,46,u.a,u.a>>8);
     stick(868,y,46,u.a>>16,u.a>>24);
     buttons_view(u.b,232,728,y,false);
-    const char *names[] = {"L1","SELECT","START","R1"};
+    const char *names[] = {zone_names[label_index(LABEL_L,u.labels.swaps)],"SELECT","START",
+                           zone_names[label_index(LABEL_R,u.labels.swaps)]};
     const int mask[] = {16,256,512,32}, xs[] = {347,424,536,613}, ws[] = {46,90,90,46};
     for (int i = 0; i < 4; i++) {
         if (u.labels.slot && (i==0 || i==3)) continue;
@@ -341,7 +345,7 @@ static void game(UI u) {
         ds_controls(u,ru);
     } else {
         box(360,213,240,118,8,PANEL);
-        mid(480,255,tr(ru,"Screen off","Погасить экран"),INK);
+        mid(480,255,tr(ru,"Black screen","Чёрный экран"),INK);
         text(480,289,small,ALIGN_CENTER,GOLD,tr(ru,"Hold here","Удержать здесь"));
         mid(480,449,"SELECT + START",INK);
         text(480,481,small,ALIGN_CENTER,DIM,tr(ru,"Tap for menu","Нажать для меню"));

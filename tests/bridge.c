@@ -2,6 +2,7 @@
 #define HOST_TEST 1
 #include "../src/driver.c"
 #include <stdio.h>
+static int refusals;
 static void *resolve(void *s, int type, u32 a, u32 b) {
     return available && a == 123 && b == 0x45 ? &address : NULL;
 }
@@ -12,6 +13,10 @@ static Packet snapshot;
 static int sendmock(void *c, int cid, const char *fmt, const void *data, int n) {
     assert(c == &address && !strcmp(fmt, "#"));
     ++writes;
+    if (cid==1 && n==12 && ((const u8*)data)[1]==55) {
+        assert(!memcmp(data,(u8[]){3,55,8,0,0,0,0x68,0,2,0,0,0},12));
+        ++refusals;
+    }
     if (cid == 0x45) {
         assert(n == 9);
         memcpy(snapshot.v, data, n);
@@ -195,6 +200,8 @@ int main(void) {
         tick(64500+i*1000,0);
         assert(!pad.armed && tx_count==prev);
     }
+    u8 media[]={0x42,0x20,12,0,8,0,1,0,2,55,4,0,0x19,0,0x68,0};
+    assert(rx(&rx_context,media,sizeof media)>0 && !media_reply[1]);
     assert(!dispatch(ARM,generation,0));
     tick(66800,0);
     assert(tx_count==prev+1&&!memcmp(snapshot.v,neutral().v,9));
@@ -204,8 +211,28 @@ int main(void) {
     assert(tx_count==prev+1 && snapshot.v[2]==1 && pad.armed);
     puts("OK both HID channels, explicit consent and Cross report after two empty responses");
     puts("OK Windows empty Echo twice, stale ID and wrong ACL rejected, SDP HID search");
-    assert(!dispatch(END, 0, 0));
+    media[0]++;
+    assert(rx(&rx_context,media,sizeof media)>0);
+    media[0]--;
+    assert(rx(&address,media,sizeof media)>0);
+    media[12]=0x17;
+    assert(rx(&rx_context,media,sizeof media)>0);
+    media[12]=0x19;
+    assert(!rx(&rx_context,media,sizeof media) && !refusals && !pending);
+    tick(68000,0);
+    assert(refusals==1 && media_refusals==1 && pad.armed && !disconnect_calls);
+    assert(!dispatch(END, END_PC, 0));
+    disconnect_rc=-42;
+    tick(69000,1);
+    assert(disconnect_calls==1 && dispatch(PC_DISCONNECT,0,0)==-42);
+    assert(!memcmp(snapshot.v,neutral().v,9) && !pad.armed && !session_error);
+    puts("OK active PC media only, async refusal, neutral, nonfatal system disconnect failure");
     assert(dispatch(POLL, 0, 0) == EXPIRED);
+    active=RUNNING;
+    tx_count=0;connect_pad();
+    assert(!dispatch(END,END_PC,0));
+    available=0;tick(70000,1);available=1;
+    assert(!linked && disconnect_calls==1);
     active=RUNNING;
     for(int i=0;i<OUT_LIMIT;i++) assert(!enqueue(0,1,(u8[]){1},1));
     assert(enqueue(0,1,(u8[]){2},1)==-112 && active==STOPPING);
@@ -215,4 +242,5 @@ int main(void) {
     puts("OK queued replies, overflow handling, shutdown, no direct TX on receive");
     puts("OK simulated driver: app identity, events, consent, timeout release, stale connection, "
          "disconnect");
+    return 0;
 }

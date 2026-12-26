@@ -17,23 +17,30 @@ Use your **PS Vita as a Bluetooth gamepad for Windows**. CroPad uses the Vita's 
 ## Features
 
 - Standard Bluetooth HID or an experimental DualShock 4 profile with motion, touchpad input and lightbar color display.
-- Independent front and rear touch assignments for L2, R2, L3 and R3.
+- Per-game L/R layouts and four touch zones. Assign each zone to the front, rear, both or neither.
 - [Six sets of game labels](#game-labels) with custom text and icons, introduced in [v1.6.0](docs/releases/v1.6.0.md).
 - Reconnect to a saved PC with START. Open settings during play without disconnecting.
 - English and Russian menus, a screen timer and selectable polling targets of 125, 250 or 500 Hz.
 
 ## Game labels
 
-**Try the Isaac example.** In settings, press **○** to open **Game labels**. With labels off, press **×** to select the first slot. Press **○** to go back, then **START** to connect or resume. A lightning bolt marks **Active item** on L2. The physical L button has its own row marked **L / L1**.
+**Use R to fire in Risk of Rain 2.** In settings, highlight **Physical L / R** and press **Right** once from the default. **L2 / R2** puts both triggers on the Vita buttons. L1 and R1 move to the upper touch corners. Choose **L1 / R2** to swap just the right side, **L2 / R1** for the left, or **L1 / R1** to restore the default. Keep the corresponding touch zones enabled to use both actions.
+
+**Save a layout for one game.** Press **○**, select a slot with **L / R**, then press **△** to cycle layouts. The diagram highlights the selected corner or shoulder. Labels and icons follow the action. The layout with labels off is saved separately. The example below uses custom labels.
+
+![Risk of Rain 2 example with Fire mapped to the right shoulder](docs/images/triggers.png)
+
+**Try the Isaac example.** In settings, press **○** to open **L/R and labels**. With labels off, press **×** to select the first slot. Press **○** to go back, then **START** to connect or resume. A lightning bolt marks **Active item** on L2. The physical L button has its own row marked **L / L1**.
 
 ![Game label editor with the L2 action selected and a preview on the right](docs/images/labels.png)
 
-Choose the game manually. The labels change what you see on the Vita. Button assignments in the game stay the same. To edit during play, tap **SELECT + START** first. CroPad pauses controller input while the menu is open.
+Choose the game manually. Typing a caption leaves the mapping unchanged. To edit during play, tap **SELECT + START** first. CroPad pauses controller input while the menu is open.
 
 | In the label editor | Action |
 | --- | --- |
 | L / R | Cycle through six games and Off. Turning labels off keeps your edits. |
-| Up / Down | Select the game name or a button (L, R, L2, R2, L3, R3). |
+| △ | Change the L/R layout for the current slot. |
+| Up / Down | Select the name, a touch zone or a physical shoulder. |
 | Left / Right | Choose one of eight icons or leave the icon blank. |
 | × | Edit the selected name or label. |
 | □ | Clear the selected button's text and icon. |
@@ -75,8 +82,8 @@ To forget the saved PC, hold **△** for 1.5 seconds in settings before connecti
 
 | Vita control | In play |
 | --- | --- |
-| Physical L / R | L1 / R1 |
-| Upper left / right touch corners | L2 / R2 |
+| Physical L / R | L1 / R1 by default, configurable per game |
+| Upper left / right touch corners | L2 / R2 by default, L1 / R1 on swapped sides |
 | Lower left / right touch corners | L3 / R3 |
 | D-pad, face buttons and sticks | Normal controller input |
 | SELECT or START separately | Select or Start in HID, Share or Options in DS4 |
@@ -84,9 +91,9 @@ To forget the saved PC, hold **△** for 1.5 seconds in settings before connecti
 | START in the in-game menu | Resume play |
 | △ in the in-game menu | Disconnect and return to settings |
 | Hold SELECT + START | Exit cleanly |
-| Hold the center in HID or the bottom center control in DS4 | Toggle the display |
+| Hold the center in HID or the bottom center control in DS4 | Toggle a black frame |
 
-**Touch zones.** All four default to the rear panel. In settings, select a row with Up or Down and change it with Left, Right or **×**. Choose Rear, Front, Both or Off. **□** in the main settings resets controls while keeping your language and game labels.
+**Touch zones.** All four default to the rear panel. In settings, select a row with Up or Down and change it with Left, Right or **×**. Choose Rear, Front, Both or Off. **□** in the main settings resets controls including the current L/R layout while keeping your language and game labels.
 
 **DS4.** Press **L** in DS4 settings to toggle motion. Use the on-screen PS and Click buttons. The Vita reserves its physical PS button. **DS4 Full** means the host requested extended reports. Motion and touchpad support vary by game. Physical rumble is unavailable.
 
@@ -103,7 +110,8 @@ To forget the saved PC, hold **△** for 1.5 seconds in settings before connecti
 | Windows only lists a network device | Skip PAN. Start a new search, confirm with **×** when ready and check `joy.cpl`. |
 | Reconnect fails after switching HID / DS4 | Try the saved profile first. If needed, remove the old Vita pairing in Windows and pair again. |
 | Input lags or Bluetooth stalls | Try 250 or 125 Hz and reduce interference. The displayed rate measures reads on the Vita. End-to-end latency depends on the rest of the connection too. |
-| Black display | Tap **SELECT + START**. If powering off the display interrupts touch, choose **Black screen** in settings. |
+| Black display | Tap **SELECT + START** to wake. CroPad now draws a black frame and keeps the display powered so the controls stay active. |
+| Silent Vita speakers | Exit by holding **SELECT + START**. CroPad asks the system to disconnect the confirmed PC and keeps the pairing. If sound is still missing, check the [Bluetooth audio output indicator](https://manuals.playstation.net/document/gb/psvita/settings/bluetooth.html). Speaker recovery still needs hardware testing. |
 
 ### Files and privacy
 
@@ -112,9 +120,9 @@ CroPad saves changes when you connect, disconnect or exit normally. After editin
 | File in `ux0:data/` | Contents |
 | --- | --- |
 | `CroPad.cfg` | Controls, language, display and controller profile |
-| `CroPad.labels` | Six games, their labels and icons, and the active slot |
+| `CroPad.labels` | Six games, their labels and icons, the active slot and L/R layouts |
 | `CroPad.host` | **Keep private.** Contains your PC's Bluetooth address. |
-| `CroPad-1.6.0.log` | Diagnostics. The fallback folder is `uma0:data/`. |
+| `CroPad-1.7.0.log` | Diagnostics. The fallback folder is `uma0:data/`. |
 
 When reporting a problem, include your firmware, profile and steps to reproduce it. Remove personal information from any logs you share.
 

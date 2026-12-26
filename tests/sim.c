@@ -19,6 +19,45 @@ int cro141Call(int op,u32 b,u32 a){
     default:return 0;
     }
 }
+static void test_layouts(void) {
+    for (u8 swaps=0;swaps<=3;swaps++) {
+        for (u32 bits=0;bits<4096;bits++) {
+            u32 expected=bits&~0xf0u;
+            for (int i=0;i<2;i++) {
+                bool swap=swaps&(1<<i);
+                if (bits&(16u<<i)) expected|=(swap ? 64u : 16u)<<i;
+                if (bits&(64u<<i)) expected|=(swap ? 16u : 64u)<<i;
+            }
+            assert(map_shoulders(bits|(7u<<16),swaps)==(expected|(7u<<16)));
+            assert(map_shoulders(expected,swaps)==bits);
+        }
+    }
+    UI u={.prefs=defaults,.row=LAYOUT};
+    edit(&u,SCE_CTRL_RIGHT);assert(u.labels.swaps==SWAP_BOTH);
+    edit(&u,SCE_CTRL_RIGHT);assert(u.labels.swaps==SWAP_R);
+    edit(&u,SCE_CTRL_CROSS);assert(u.labels.swaps==SWAP_L);
+    edit(&u,SCE_CTRL_LEFT);assert(u.labels.swaps==SWAP_R);
+    edit(&u,SCE_CTRL_SQUARE);assert(!u.labels.swaps);
+    LabelBank bank=initial_labels;
+    LabelView v={.open=true};
+    select_game(&v,&bank);
+    assert(edit_labels(&v,&bank,false,SCE_CTRL_TRIANGLE,false,-1));
+    assert(!v.slot && v.swaps==SWAP_BOTH);
+    edit_labels(&v,&bank,false,SCE_CTRL_RTRIGGER,false,-1);
+    assert(v.slot==1 && !v.swaps);
+    edit_labels(&v,&bank,false,SCE_CTRL_TRIANGLE,false,-1);
+    v.row=LABEL_L+1;
+    edit_labels(&v,&bank,false,SCE_CTRL_CROSS,false,-1);
+    assert(v.typing && !strcmp(v.draft.s,"Active item"));
+    strcpy(v.draft.s,"Use");
+    edit_labels(&v,&bank,false,0,true,-1);
+    assert(!strcmp(bank.games[0].action[LABEL_L2].s,"Use") && !v.game.active_item);
+    edit_labels(&v,&bank,false,SCE_CTRL_RTRIGGER,false,-1);
+    assert(!v.swaps);
+    edit_labels(&v,&bank,false,SCE_CTRL_LTRIGGER,false,-1);
+    assert(v.swaps==SWAP_BOTH && label_index(LABEL_L,v.swaps)==LABEL_L2);
+    puts("OK 16384 input combinations, menu layout, independent slots, labels follow triggers");
+}
 static void test_editor(void) {
     LabelBank bank=initial_labels;
     LabelView v={.open=true};
@@ -56,7 +95,7 @@ static void test_editor(void) {
     puts("OK label editor, slot isolation, text input, touch, icon wrap, cancel and clear");
 }
 int main(void){
-    test_editor();
+    test_layouts();test_editor();
     UI ui={0}; StartupLog log={0}; bool bound=false;
     valid=0;
     assert(driver_ready(&log,&ui,&bound)==-120&&!bound&&!opened&&!ended);
@@ -65,7 +104,7 @@ int main(void){
     idle=1;
     puts("OK incompatible and busy resident drivers never opened or stopped");
     assert(!run_app());
-    assert(off==1&&on==1&&neutral_count==11&&detected==1);
+    assert(!screen_dark&&neutral_count==11&&detected==1);
     assert(opened==2&&ended==2&&armed==2&&cleanup==1&&exited==1);
-    puts("OK live app: confirm, screen off/wake, menu neutral, remap, disconnect, reconnect, exit");
+    puts("OK live app: confirm, black screen/wake, menu neutral, remap, disconnect, reconnect, exit");
 }

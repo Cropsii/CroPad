@@ -6,8 +6,9 @@
 #define LABEL_TEMP LABEL_FILE ".new"
 #define LABEL_BACK LABEL_FILE ".bak"
 
-// CPL1 consists entirely of fixed-size byte fields, with no pointers or native integers.
-_Static_assert(sizeof(LabelBank)==1+GAME_SLOTS*(LABEL_BUTTONS+1)*(sizeof(Caption)+1),
+// CPL2 appends seven layout bytes before the checksum. CPL1 defaults to no swaps.
+enum { CPL1_SIZE=4+1+GAME_SLOTS*(LABEL_BUTTONS+1)*(sizeof(Caption)+1)+1 };
+_Static_assert(sizeof(LabelBank)+5==CPL1_SIZE+GAME_SLOTS+1,
                "unexpected label padding");
 enum { LABEL_SIZE=4+sizeof(LabelBank)+1 };
 static bool read_labels(const char *path, LabelBank *bank) {
@@ -15,10 +16,13 @@ static bool read_labels(const char *path, LabelBank *bank) {
     if (fd<0) return false;
     u8 data[LABEL_SIZE+1];
     int n=sceIoRead(fd,data,sizeof data);
-    if (sceIoClose(fd)<0 || n!=LABEL_SIZE || memcmp(data,"CPL1",4) ||
-        data[n-1]!=cfg_check(data,n-1)) return false;
-    LabelBank copy;
-    memcpy(&copy,data+4,sizeof copy);
+    if (sceIoClose(fd)<0) return false;
+    if (!(n==LABEL_SIZE && !memcmp(data,"CPL2",4)) &&
+        !(n==CPL1_SIZE && !memcmp(data,"CPL1",4))) return false;
+    if (data[n-1]!=cfg_check(data,n-1)) return false;
+    LabelBank copy={0};
+    memcpy(&copy,data+4,n-5);
+    for (int i=0;i<=GAME_SLOTS;i++) if (copy.swaps[i]>SWAP_BOTH) return false;
     if (copy.slot>GAME_SLOTS) return false;
     for (int i=0;i<GAME_SLOTS;i++) {
         const GameLabels *g=&copy.games[i];
@@ -37,7 +41,7 @@ static bool store_labels(const LabelBank *bank) {
     bool replace=read_labels(LABEL_FILE,&copy);
     if (replace && !memcmp(bank,&copy,sizeof copy)) return true;
     u8 data[LABEL_SIZE];
-    memcpy(data,"CPL1",4);
+    memcpy(data,"CPL2",4);
     memcpy(data+4,bank,sizeof *bank);
     data[LABEL_SIZE-1]=cfg_check(data,LABEL_SIZE-1);
     int fd=sceIoOpen(LABEL_TEMP,SCE_O_WRONLY|SCE_O_CREAT|SCE_O_TRUNC,TAG_MODE);

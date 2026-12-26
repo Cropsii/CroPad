@@ -35,13 +35,13 @@ static void render_once(void) {
     Scene scene;
     if (!receive_frame(&scene)) return;
     if (scene.dark != screen_dark) {
-        set_display(scene.dark, scene.ui.prefs.item[BLACK]);
+        set_display(scene.dark);
         screen_dark = scene.dark;
     }
     if (!screen_dark) present(&scene.ui);
 }
 static void restore_screen(void) {
-    if (screen_dark) set_display(false,false);
+    if (screen_dark) set_display(false);
     screen_dark = false;
 }
 static SceUID painter = -1;

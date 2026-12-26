@@ -28,8 +28,8 @@ static int sceKernelWaitThreadEnd(int id,int *v,void *t){
 }
 static void sceKernelDeleteThread(int id){assert(id==7);}
 static void sceKernelDelayThread(int delay){(void)delay;sched_yield();}
-static void set_display(bool dark,bool black){
-    assert(!black);if(dark)off++;else on++;
+static void set_display(bool dark){
+    if(dark)off++;else on++;
 }
 static void present(const UI *v){
     assert(v->a==~v->b);

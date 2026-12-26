@@ -93,11 +93,13 @@ static int sceCtrlPeekBufferPositive(int port,SceCtrlData *c,int n){
     case 40:c->buttons=SCE_CTRL_SQUARE;break;
     case 42:c->buttons=SCE_CTRL_RIGHT;break;
     case 44:c->buttons=SCE_CTRL_TRIANGLE;break;
+    case 86:c->buttons=SCE_CTRL_LTRIGGER|SCE_CTRL_RTRIGGER;break;
+    case 87:assert(ds_wire[9]==12 && ds_wire[11]==255 && ds_wire[12]==255);break;
     case 90:c->buttons=0x8000|0x10|0x20;c->rx=255;break;
     case 91:
         assert(ds_wire[0]==0xa1 && ds_wire[1]==17 && ds_wire[6]==255);
-        assert(ds_wire[8]==0x11 && ds_wire[9]==0x0c && (ds_wire[10]&3)==3);
-        assert(ds_wire[11]==255&&ds_wire[12]==255);
+        assert(ds_wire[8]==0x11 && ds_wire[9]==3 && (ds_wire[10]&3)==3);
+        assert(!ds_wire[11]&&!ds_wire[12]);
         assert(ds_wire[16]+256*ds_wire[17]==916 && ds_wire[25]==32);
         assert(ds_wire[33]==8 && ds_wire[38]==2&&ds_wire[42]==3);
         dump_packet(ds_wire,ds_len);break;

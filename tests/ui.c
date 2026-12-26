@@ -10,7 +10,7 @@ static void check_language(int lang) {
         assert(width(body,row_name(ru,i)) < 194);
         u.row = i;
         for (int j=0; j<choices[i]; j++) {
-            assert(width(body,value(u.prefs,i)) < 146);
+            assert(width(body,value(u.prefs,i,u.labels.swaps)) < 146);
             draw(u);
             advance(&u.prefs,i,1);
         }
@@ -42,9 +42,17 @@ static void check_language(int lang) {
     }
     assert(width(small,u.labels.game.action[LABEL_R].s)<=197);
     u.menu=u.labels.open=true;
-    for (int row=0;row<=LABEL_BUTTONS;row++) {
-        u.labels.row=row;
-        draw(u);
+    u.b=8u<<16;
+    for (int layout=0;layout<=SWAP_BOTH;layout++) {
+        u.labels.swaps=layout;
+        for (int row=0;row<=LABEL_BUTTONS;row++) {
+            u.labels.row=row;
+            draw(u);
+            for (int i=0;i<4;i++)
+                assert((screen[157+77*(i/2)][599+122*(i%2)]==GOLD)==(row==i+1));
+            for (int i=0;i<2;i++)
+                assert((screen[134][563+314*i]==GOLD)==(row==LABEL_L+1+i));
+        }
     }
     u.labels.typing=true;
     u.labels.russian=ru;

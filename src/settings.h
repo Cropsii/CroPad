@@ -3,16 +3,18 @@
 #include "rate.h"
 #include <string.h>
 enum { REAR, FRONT, BOTH, NONE, NINPUT };
-enum { DEAD=4, TIMER, BLACK, RATE, LANGUAGE, NROWS };
+enum { DEAD=4, TIMER, LAYOUT, RATE, LANGUAGE, NROWS };
 enum { ENGLISH, RUSSIAN };
 typedef struct { u8 item[NROWS]; u8 ds,gyro; } Prefs;
 static const Prefs defaults={{REAR,REAR,REAR,REAR,2,0,0,0,ENGLISH},0,0};
+// LAYOUT occupies the old screen power row. Keep its CPD1-4 byte for compatibility.
+// The active mapping itself lives in the game bank.
 static const u8 choices[NROWS]={4,4,4,4,5,4,2,3,2};
 static const u8 deadzones[]={0,6,12,18,24};
 static const u8 seconds[]={0,15,30,60};
 static const u32 masks[]={64,128,1024,2048};
 static inline void advance(Prefs *p,int row,int change){
-    if(row<0||row>=NROWS)return;
+    if(row<0||row>=NROWS||row==LAYOUT)return;
     int n=choices[row];
     p->item[row]=(p->item[row]+n+change)%n;
 }

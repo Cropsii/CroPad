@@ -13,7 +13,31 @@ typedef struct {
     u8 icon[LABEL_BUTTONS];
     u8 active_item; // Localized starter caption, replaced when the user types one.
 } GameLabels;
-typedef struct { u8 slot; GameLabels games[GAME_SLOTS]; } LabelBank;
+enum { SWAP_L=1, SWAP_R=2, SWAP_BOTH=3 };
+typedef struct {
+    u8 slot;
+    GameLabels games[GAME_SLOTS];
+    u8 swaps[GAME_SLOTS+1]; // Slot zero is the independent layout without captions.
+} LabelBank;
+
+static inline u8 next_layout(u8 swaps,int direction) {
+    // Standard -> both triggers -> right only -> left only -> standard.
+    return (swaps+4-direction)%4;
+}
+// Keep touch filtering, key shortcuts and menu controls in Vita coordinates.
+// Swap only the corresponding output bits, including simultaneous presses.
+static inline u32 map_shoulders(u32 input, u8 swaps) {
+    u32 changed=(input^(input>>2))&((u32)swaps<<4);
+    return input^changed^(changed<<2);
+}
+// Captions belong to output buttons, even if they move between panel and case.
+static inline int label_index(int position,u8 swaps) {
+    if (position==LABEL_L2 || position==LABEL_R2)
+        return swaps&(1<<position) ? LABEL_L+position : position;
+    if (position==LABEL_L || position==LABEL_R)
+        return swaps&(1<<(position-LABEL_L)) ? position-LABEL_L : position;
+    return position;
+}
 static const LabelBank initial_labels = {
     .games = {{.name={"Isaac"}, .icon={[LABEL_L2]=ICON_BOLT}, .active_item=1}}
 };
@@ -22,12 +46,13 @@ static const LabelBank initial_labels = {
 typedef struct {
     GameLabels game;
     Caption draft;
-    u8 slot, row, cursor;
+    u8 slot, row, cursor, swaps;
     bool open, typing, russian, uppercase;
 } LabelView;
 
 static inline void select_game(LabelView *v, const LabelBank *bank) {
     v->slot = bank->slot;
+    v->swaps = bank->swaps[v->slot];
     // While off, preview the first slot without enabling it.
     v->game = bank->games[v->slot ? v->slot-1 : 0];
 }

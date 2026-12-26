@@ -4,7 +4,7 @@ static int sceTouchPeek(int port,SceTouchData *t,int n){
     if(port==0&&frame>8&&frame<321){
         t->reportNum=1;t->report[0].x=960;t->report[0].y=544;
     }
-    if(port==1&&((frame>=339&&frame<348)||frame==352)){
+    if(port==1&&(frame==322 || (frame>=339&&frame<348)||frame==352)){
         t->reportNum=1;t->report[0].x=30;t->report[0].y=180;
     }
     return 1;
@@ -20,9 +20,12 @@ static int sceCtrlPeekBufferPositive(int port,SceCtrlData *c,int n){
     case 3:join();break;
     case 5:case 339:case 365:case 395:case 415:c->buttons=SCE_CTRL_CROSS;break;
     case 9:assert(is_neutral()&&pad.armed&&!scanning);break;
-    case 322:assert(off==1&&on==0);c->buttons=0x2000;break;
+    case 322:assert(screen_dark && !vram[20][20]);c->buttons=0x2000|0x100|0x200|0x20;
+        c->lx=0;c->ly=255;c->rx=255;c->ry=0;break;
     case 323:
-        assert(last_report.v[2]==2);
+        assert(last_report.v[2]==0x72 && last_report.v[4]==2);
+        assert(!last_report.v[5] && last_report.v[6]==255 &&
+               last_report.v[7]==255 && !last_report.v[8]);
         old_epoch=generation;
         next_ev=(SceBtEvent){6,123,0x45};
         assert(take());service(clock_us);
@@ -31,7 +34,7 @@ static int sceCtrlPeekBufferPositive(int port,SceCtrlData *c,int n){
         assert(!pending&&keys==(8u<<16)&&sticks==CENTER&&!enable&&!scanning);
         break;
     case 324:
-        assert(on==1&&active==RUNNING&&remaining==RETURN_SEC);
+        assert(!screen_dark&&active==RUNNING&&remaining==RETURN_SEC);
         next_ev=(SceBtEvent){5,987,0x45};service(clock_us);
         break;
     case 327:
@@ -83,7 +86,9 @@ int main(void){
     lookup=resolve_addr;bt_lock=enter_lock;bt_unlock=exit_lock;write_l2=fake_send;
     us=0xfff90000u;
     assert(!run_app());
-    assert(off==1&&on==1&&opened==3&&armed==5&&cleanup==1&&exited==1);
+    assert(!screen_dark&&opened==3&&armed==5&&cleanup==1&&exited==1);
+    assert(!disconnect_calls);
+    puts("OK black frame: D-pad, both sticks, shoulders, face button and touch together");
     puts("OK app + driver: lost ACL under contention, dark screen wake, previous host only, cached HID, fresh consent");
     puts("OK single channel loss, stale X release, held touches and sticks, suspend, manual search, send failure, virtual unplug");
     // Open SDP does not imply a functioning gamepad. Verify both deadlines at wrap.

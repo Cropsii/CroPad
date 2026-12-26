@@ -1,3 +1,3 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#define CROPAD_VERSION "1.6.0"
+#define CROPAD_VERSION "1.7.0"

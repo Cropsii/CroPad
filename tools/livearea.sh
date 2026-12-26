@@ -24,7 +24,7 @@ for mode, size, path in [
     picture.save(path, bits=8)
     assert Path(path).read_bytes()[24:29] == bytes([8, 3, 0, 0, 0]), path
 
-for mode in ("known", "game", "ds4", "reconnect", "ds4menu", "isaac", "labels"):
+for mode in ("known", "game", "ds4", "reconnect", "ds4menu", "isaac", "labels", "triggers"):
     render(mode).save(f"docs/images/{mode}.png")
     render(mode, "ru").save(f"docs/images/{mode}-ru.png")
 PY

@@ -14,7 +14,7 @@ SCE_CTRL_TRIANGLE=4096,SCE_CTRL_CIRCLE=8192,SCE_CTRL_CROSS=16384,SCE_CTRL_SQUARE
 SCE_TOUCH_MAX_REPORT=8,SCE_TOUCH_SAMPLING_STATE_START,SCE_TOUCH_SAMPLING_STATE_STOP,
 SCE_KERNEL_POWER_TICK_DEFAULT,SCE_KERNEL_POWER_TICK_DISABLE_AUTO_SUSPEND};
 static u32 us;
-static int frame,off,on,exited,ended,opened,armed,neutral_count,detected,cleanup;
+static int frame,exited,ended,opened,armed,neutral_count,detected,cleanup;
 static u32 vram[544][960];
 #define sceKernelAllocMemBlock(...) 1
 #define sceKernelGetMemBlockBase(id,p) (*(p)=vram,0)
@@ -34,9 +34,7 @@ typedef struct { MotionVector accelerometer,gyro; } SceMotionSensorState;
 #define sceMotionStartSampling() 0
 #define sceMotionStopSampling() 0
 #define sceMotionGetSensorState(ptr,n) ((ptr)->gyro.x=1.0f,(ptr)->accelerometer.z=-1.0f,0)
-#define scePowerRequestDisplayOff() (++off,0)
-#define scePowerRequestDisplayOn() (++on)
-#define sceKernelPowerTick(...) ((void)0)
+#define sceKernelPowerTick(flag) assert((flag)==SCE_KERNEL_POWER_TICK_DEFAULT)
 #define sceKernelExitProcess(x) (++exited)
 #ifdef TIMING_SIM
 static unsigned selected;
