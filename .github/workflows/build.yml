@@ -18,8 +18,6 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    env:
-      VITASDK: ${{ runner.temp }}/vitasdk
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -29,7 +27,9 @@ jobs:
         run: echo "version=$(python3 tools/version.py version)" >> "$GITHUB_OUTPUT"
       - name: Install VitaSDK
         run: |
+          export VITASDK="$RUNNER_TEMP/vitasdk"
           bash tools/install-vitasdk.sh
+          echo "VITASDK=$VITASDK" >> "$GITHUB_ENV"
           echo "$VITASDK/bin" >> "$GITHUB_PATH"
       - name: Compile and validate VPK
         run: make -j"$(nproc)"
