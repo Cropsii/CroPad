@@ -1,0 +1,20 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "CroPad: build (local VitaSDK)",
+      "type": "process",
+      "command": "make",
+      "args": ["-j4"],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "CroPad: host tests",
+      "type": "process",
+      "command": "make",
+      "args": ["test"],
+      "problemMatcher": ["$gcc"]
+    }
+  ]
+}

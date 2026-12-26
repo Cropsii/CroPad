@@ -1,0 +1,26 @@
+CroPad 1.4.1, 25 December 2026
+License: GNU GPL v3 or later (see LICENSE), except the font asset below.
+
+The 3.65 Bluetooth transport interface in src/driver.c adapts code, ABI information,
+and the frame format from ironmanx75, VitaPlay, vitabt/plugin/vitaplaybt.c and FINDINGS.md.
+https://github.com/ironmanx75/vitaplay-release/tree/cb0d0dcb7e952d8e5c068843fe4917c3a31ebf7c/vitabt
+https://github.com/ironmanx75/vitaplay-release/blob/cb0d0dcb7e952d8e5c068843fe4917c3a31ebf7c/FINDINGS.md
+Upstream license GPL-3.0. Modified 25 December 2026. Replaced the RFCOMM transport
+with a single-host Classic HID responder. Added explicit activation, durable startup logs, lifetime checks,
+SDP, HIDP, framebuffer UI, input mapping and tests. No CarPlay pairing code,
+Apple authentication data, or Sony firmware files are included.
+
+Inter font bitmap in assets/font.inc. Copyright 2020 The Inter Project Authors,
+licensed under the SIL Open Font License 1.1. See assets/OFL.txt.
+Build tools: https://github.com/vitasdk/autobuilds and https://github.com/yifanlu/taiHEN
+Bluetooth HID profile: https://www.bluetooth.com/specifications/specs/human-interface-device-profile-1-0/
+This independent experimental homebrew is not affiliated with Sony or the upstream projects.
+No warranty. Owner-reported Windows operation on one modified Vita; no independent hardware certification.
+
+DS4 report handling and descriptor from Phantom-StrangerX/PS-Vita-DS4BT
+https://github.com/Phantom-StrangerX/PS-Vita-DS4BT (MIT, see src/ds4/LICENSE).
+The original Git blob identifiers are listed in src/ds4/UPSTREAM.
+src/ds4/ds4.c uses Vita kernel memory routines in the kernel build.
+Motion mapping is based on the same project's app/main.c.
+CroPad supplies a separate dual-profile SDP responder and its own 3.65 transport.
+DualShock and PlayStation are trademarks of Sony Interactive Entertainment.

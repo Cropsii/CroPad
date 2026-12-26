@@ -1,0 +1,15 @@
+build/
+*.vpk
+*.elf
+*.velf
+*.skprx
+*.self
+*.log
+CroPad.host*
+CroPad.cfg*
+CroPad-024-running*
+__pycache__/
+.DS_Store
+
+dist/
+*.tmp

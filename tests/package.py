@@ -1,0 +1,111 @@
+"""CroPad release checks. No external dependencies. Run from the project root."""
+from pathlib import Path
+from struct import unpack_from
+import re
+import sys
+import subprocess
+import xml.etree.ElementTree as ET
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from version import VERSION, SFO_VERSION
+
+
+def require(cond, detail):
+    if not cond:
+        raise SystemExit("VPK check failed: " + detail)
+
+
+def fields(blob):
+    require(blob[:4] == b"\0PSF", "SFO header")
+    keys, values, n = unpack_from("<III", blob, 8)
+    result = {}
+    for idx in range(n):
+        pos, kind, length, limit, offset = unpack_from("<HHIII", blob, 20 + 16 * idx)
+        name = blob[keys + pos:].split(b'\0', 1)[0].decode("ascii")
+        require(length <= limit and values + offset + length <= len(blob), name)
+        if kind == 0x204:
+            data = blob[values + offset:values + offset + length]
+            require(data.endswith(b'\0'), name)
+            result[name] = data[:-1]
+    return result
+
+
+with zipfile.ZipFile(sys.argv[1]) as pkg:
+    require(pkg.testzip() is None, "file CRC")
+    require(len(pkg.namelist()) == len(set(pkg.namelist())), "duplicate paths")
+    data = fields(pkg.read("sce_sys/param.sfo"))
+    app = data["TITLE_ID"]
+    require(re.fullmatch(rb"[A-Z]{4}[0-9]{5}", app), repr(app))
+    require(data["CONTENT_ID"].split(b"-")[1] == app + b"_00", "CONTENT_ID")
+    require(data["APP_VER"] == SFO_VERSION.encode() and data["CATEGORY"] == b"gd", "version or category")
+    print("OK SFO", app.decode(), data["APP_VER"].decode(), data["CONTENT_ID"].decode())
+    for name in ("eboot.bin", "cropadbt141.skprx", "live.self"):
+        b = pkg.read(name)
+        require(b[:4] == b"SCE\0" and b == Path('build', name).read_bytes(), name)
+    require(b"ux0:app/" + app + b"/cropadbt141.skprx\0" in Path("build/launch.elf").read_bytes(),
+            "driver location in launcher")
+    require(app + b"\0" in Path("build/bt.elf").read_bytes(), "driver process identity")
+    print("OK all 3 payloads, launcher path and driver ID")
+    prefix = "sce_sys/livearea/contents/"
+    xml = ET.fromstring(pkg.read(prefix + "template.xml"))
+    require(xml.findtext("livearea-background/image") == "bg.png", "LiveArea background")
+    require(xml.findtext("gate/startup-image") == "startup.png", "LiveArea gate")
+    sizes = {"sce_sys/icon0.png": (128, 128), prefix + "bg.png": (840, 500),
+             prefix + "startup.png": (280, 158)}
+    for name, dims in sizes.items():
+        b = pkg.read(name)
+        require(b[:8] == b"\x89PNG\r\n\x1a\n" and b[12:16] == b"IHDR", name)
+        require(unpack_from(">IIBBBBB", b, 16) == (*dims, 8, 3, 0, 0, 0), name + " IHDR")
+        require(b"PLTE" in b and b"IDAT" in b and b"IEND" in b, name + " chunks")
+        print("OK indexed 8-bit, non-interlaced", name, dims)
+
+dis = subprocess.check_output(["arm-vita-eabi-objdump","-d","build/bt.elf"],text=True)
+require(not re.search(r"\s+v(ld|st|mov|push|pop|dup|orr|add|sub)",dis),"vector instruction in kernel build")
+startup = dis.split("<module_start>:",1)[1].split("\n\n",1)[0]
+for forbidden in ("ksceBt","taiHook","taiGetModule","<reset>","ksceKernelSysrootGetSystemSwVersion","<init_bt>","ksceIo"):
+    require(forbidden not in startup,"unexpected eager initialization")
+require(b"CroPad-024-running" in Path("build/launch.elf").read_bytes(),"launch check")
+require(b"CroPad-024-running" in Path("build/live.elf").read_bytes(),"stop cleanup")
+require(b"cro141Call" in Path("build/imports.yml").read_bytes(),"new bridge ABI")
+for name in ("launch", "live"):
+    program = Path("build", name + ".elf").read_bytes()
+    require(f"CroPad-{VERSION}.log".encode() in program and b"LOG_SYNC" in program, name + " logging")
+    symbols = subprocess.check_output(["arm-vita-eabi-nm", "build/" + name + ".elf"], text=True)
+    require(not re.search(r"\bsceBt\w+", symbols), name + " eager SceBt import")
+    require(("cro141Call" in symbols) == (name == "live"), name + " bridge dependency")
+require(b"app0:live.self" in Path("build/launch.elf").read_bytes(), "live SELF location")
+print("OK integer-only kernel build, deferred Bluetooth, synced log paths and safe launcher imports")
+
+symbols = subprocess.check_output(["arm-vita-eabi-nm","build/bt.elf"],text=True)
+require("GetRegisteredInfo" not in symbols and "cached_devices" not in symbols,"unexpected enumeration")
+require("ksceBtReadEvent" in symbols, "event import")
+require(b"BT_EVENTS_ONLY" in Path("build/live.elf").read_bytes(),"event stage")
+print("OK event-only driver, no registered-device imports")
+for symbol in ("scePowerRequestDisplayOn", "scePowerRequestDisplayOff", "sceTouchPeek", "sceKernelCreateThread", "sceKernelWaitThreadEnd"):
+    require(symbol in subprocess.check_output(["arm-vita-eabi-nm","build/live.elf"],text=True),symbol)
+require(b"CroPad.cfg" in Path("build/launch.elf").read_bytes() and
+        b"CroPad.cfg" in Path("build/live.elf").read_bytes(),"saved settings")
+print("OK display controls and settings in release payloads")
+bt_calls=set(re.findall(r"\bksceBt\w+",symbols))
+require(bt_calls=={"ksceBtGetConfiguration","ksceBtReadEvent","ksceBtRegisterCallback",
+    "ksceBtSetInquiryScan","ksceBtUnregisterCallback","ksceBtStartConnect"},"unexpected Bluetooth imports")
+require(b"cro27Call" not in Path("build/live.elf").read_bytes(),"old kernel bridge")
+print("OK only approved Bluetooth imports including StartConnect, versioned reconnect interface")
+
+for metric in (b"INPUT_HZ", b"HID_HZ", b"INPUT_GAP_US", b"DISPLAY_THREAD", b"CPD3", b"DS4_PROFILE", b"DS4_EXTENDED"):
+    require(metric in Path("build/live.elf").read_bytes(),"rate control and renderer")
+print("OK live app thread and sampling metrics")
+
+require("ds4_make_input" in symbols and "ds4_handle_control" in symbols, "DS4 report handlers")
+require(b"Wireless Controller" in Path("build/bt.elf").read_bytes(), "DS4 SDP name")
+require("sceMotionGetSensorState" in subprocess.check_output(["arm-vita-eabi-nm","build/live.elf"],text=True),"motion sampler")
+print("OK DS4 reports, SDP and motion imports")
+
+for elf in ("launch","live"):
+    require(b"CroPad.host" in Path("build",elf+".elf").read_bytes(),"saved host file")
+for metric in (b"PC_SAVED",b"USE_SAVED_PC",b"RETURN_RESULT"):
+    require(metric in Path("build/live.elf").read_bytes(),"saved host diagnostics")
+require("request_hid" in symbols,"outbound HID channels")
+print("OK paired-host storage and active L2CAP requests")
+require(all(x in Path("build/live.elf").read_bytes() for x in (b"TX_PRESSURE", b"CHANNEL_RETRIES")), "recovery counters")

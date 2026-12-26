@@ -1,0 +1,76 @@
+name: Build CroPad
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cropad-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      VITASDK: ${{ runner.temp }}/vitasdk
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read version
+        id: version
+        run: echo "version=$(python3 tools/version.py version)" >> "$GITHUB_OUTPUT"
+      - name: Install VitaSDK
+        run: |
+          bash tools/install-vitasdk.sh
+          echo "$VITASDK/bin" >> "$GITHUB_PATH"
+      - name: Compile and validate VPK
+        run: make -j"$(nproc)"
+      - name: Run host regression tests
+        run: make test
+      - name: Stage release assets
+        run: |
+          version="$(python3 tools/version.py version)"
+          mkdir -p dist
+          cp "CroPad-$version.vpk" dist/CroPad.vpk
+          (cd dist && sha256sum CroPad.vpk > SHA256SUMS)
+      - name: Upload VPK and checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: CroPad-${{ steps.version.outputs.version }}-${{ github.run_number }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: CroPad-${{ needs.build.outputs.version }}-${{ github.run_number }}
+          path: dist
+      - name: Publish new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "Release $tag already exists. This build remains available in Actions."
+            exit 0
+          fi
+          gh release create "$tag" dist/CroPad.vpk dist/SHA256SUMS \
+            --repo "$GH_REPO" --target "$GITHUB_SHA" --title "CroPad $tag" \
+            --generate-notes --prerelease

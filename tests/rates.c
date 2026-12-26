@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "sampling.h"
+#include "settings.h"
+#include <assert.h>
+#include <stdio.h>
+int main(void){
+    Prefs p=defaults;
+    u8 old[12]={'C','P','D','1',3,2,1,0,4,3,1,0};
+    old[11]=cfg_check(old,11);
+    assert(unpack_prefs(&p,old,12)&&!memcmp(p.item,old+4,7)&&p.item[RATE]==0);
+    for(int i=0;i<12;i++){
+        old[i]^=1;assert(!unpack_prefs(&p,old,12));old[i]^=1;
+    }
+    u8 prior[13]={'C','P','D','2',1,3,2,0,2,3,1,2,0};
+    prior[12]=cfg_check(prior,12);
+    assert(unpack_prefs(&p,prior,13)&&!memcmp(p.item,prior+4,8)&&!p.ds&&!p.gyro);
+    p.ds=1;p.gyro=1;
+    for(unsigned i=0;i<3;i++){
+        p.item[RATE]=i;
+        Prefs decoded=defaults;
+        u8 buf[CFG_SIZE];
+        pack_prefs(buf,p);
+        assert(unpack_prefs(&decoded,buf,CFG_SIZE)&&!memcmp(&decoded,&p,sizeof p));
+        assert(!unpack_prefs(&decoded,buf,CFG_SIZE-1));
+        buf[4+RATE]=3;buf[CFG_SIZE-1]=cfg_check(buf,CFG_SIZE-1);
+        assert(!unpack_prefs(&decoded,buf,CFG_SIZE));
+    }
+    for(u32 gen=0;gen<=GENERATION_MASK;gen++){
+        for(u32 i=0;i<=3;i++){
+            u32 w=with_rate(poll_word(0x00080fffu,gen),i);
+            assert(poll_generation(w)==gen && poll_rate(w)==i && (w&0xf0fffu)==0x80fffu);
+        }
+    }
+    puts("OK CPD1 settings migration and validation, CPD2 migration, CPD3 round trips, all rate / generation tags");
+    Meter m={0};
+    Pace p1={0};
+    u32 start=0xfffe0000u,x=start;
+    for(u32 i=0;i<=500;++i){
+        Rates v=measure(&m,true,x,i/4+1,need_tx(&m,x)?100+(int)i/5:-1);
+        if(i==500)assert(v.valid && v.reads==500 && v.stamps && v.fresh==125 && v.sent==100);
+        else assert(!v.valid);
+        u32 work=150+(i%200);
+        x+=work+sleep_until_next(&p1,x,x+work,2000);
+    }
+    assert(x-start==1002000u && !p1.overruns && m.worst==2000u);
+    assert(!measure(&m,false,x,0,-1).valid && !m.active);
+    assert(!measure(&m,true,x,0,100).valid);
+    assert(!measure(&m,true,x+1000000,0,-11).valid);
+    assert(!measure(&m,true,x+1002000,0,5).valid && !m.active);
+    assert(sleep_until_next(&p1,x,x+5000,2000)==200 && p1.overruns==1);
+    assert(worker_delay(2000,100)==1900 && worker_delay(2000,9000)==500);
+    puts("OK rates separated, timer wrap, service cost, missed deadline, inactive and unavailable counters");
+    const u32 neutral_bits=8u<<16;
+    Tap tap={0};
+    for(u32 bit=1;bit<4096;bit*=2){
+        capture_tap(&tap,neutral_bits,neutral_bits|bit,0xfffffff0u);
+        capture_tap(&tap,neutral_bits|bit,neutral_bits,12);
+        assert(consume_tap(&tap,neutral_bits,2000)==(neutral_bits|bit));
+        assert(consume_tap(&tap,neutral_bits,4000)==neutral_bits);
+    }
+    capture_tap(&tap,neutral_bits,0,100);
+    assert(consume_tap(&tap,neutral_bits,8100)==0);
+    capture_tap(&tap,neutral_bits,0,100);
+    assert(consume_tap(&tap,2u<<16,8100)==(2u<<16));
+    capture_tap(&tap,neutral_bits,1,0);
+    assert(consume_tap(&tap,neutral_bits,12001)==neutral_bits);
+    puts("OK brief presses on twelve buttons and hat, no stale edge or artificial direction");
+}
