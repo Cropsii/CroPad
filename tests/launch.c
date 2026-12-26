@@ -122,6 +122,18 @@ static int sceIoRemove(const char *p) {
     assert(!strcmp(p, guard));
     return unlink(p);
 }
+static int fail_rename;
+static char archived[80];
+static int sceIoRename(const char *from, const char *to) {
+    assert(!strcmp(from,guard) || !strcmp(from,"ux0:data/CroPad-020-running") ||
+           !strcmp(from,"ux0:data/CroPad-023-running"));
+    assert(!strncmp(from,to,strlen(from)) && strstr(to,".bak"));
+    assert(access(to,F_OK) && errno == ENOENT);
+    if (fail_rename) return -EACCES;
+    assert(strlen(to) < sizeof archived);
+    strcpy(archived,to);
+    return rename(from,to) == 0 ? 0 : -errno;
+}
 static unsigned long long sceKernelGetSystemTimeWide(void) {
     static unsigned long long timestamp;
     return ++timestamp;
@@ -156,10 +168,54 @@ static int sceAppMgrLoadExec(const char *p, void *args, void *opts) {
 
 static StartupLog logger(void) { return (StartupLog){.phase = "TEST", .started = 1}; }
 
+static void test_reset_press(void) {
+    Hold key = {0};
+    u32 progress = 0, t = 0xffff0000u;
+    assert(!reset_requested(&key,true,false,t,&progress) && !key.down);
+    assert(!reset_requested(&key,true,true,t,&progress));
+    assert(!reset_requested(&key,true,false,t+1000000,&progress) && progress==50);
+    assert(!reset_requested(&key,false,false,t+1500000,&progress) && !key.down);
+    assert(!reset_requested(&key,true,false,t+2500000,&progress) && !key.down);
+    t += 3000000;
+    assert(!reset_requested(&key,true,true,t,&progress) && !progress);
+    assert(!reset_requested(&key,true,false,t+1999999,&progress) && progress==99);
+    assert(reset_requested(&key,true,false,t+2000000,&progress) && !progress);
+    assert(!reset_requested(&key,true,false,t+3000000,&progress));
+    puts("OK recovery needs a fresh two-second press, cancellation, timer wrap and one-shot");
+}
+
+static void test_reset_files(void) {
+    FileIssue issue = {0};
+    const char *old = "CroPad/CRPD00365/1.5.0\n";
+    FILE *f = fopen(guard,"w");
+    assert(f && fputs(old,f)>=0 && !fclose(f));
+    assert(check_session(&issue)==LOCK_HELD);
+    fail_rename = 1;
+    assert(reset_session(&issue)==STORAGE_ERROR && issue.code==-EACCES);
+    assert(check_session(&issue)==LOCK_HELD && log_contains(guard,old));
+    fail_rename = 0;
+    char existing[80];
+    snprintf(existing,sizeof existing,"%s.%llu.bak",guard,sceKernelGetSystemTimeWide()+1);
+    f = fopen(existing,"w");
+    assert(f && fputs("earlier backup",f)>=0 && !fclose(f));
+    assert(!reset_session(&issue) && !issue.step && !check_session(&issue));
+    assert(log_contains(archived,old) && log_contains(existing,"earlier backup"));
+    assert(!unlink(existing) && !unlink(archived));
+    assert(!begin_session(&issue) && !verify_session(&issue));
+    bad_mount_sync = 1;
+    assert(reset_session(&issue)==STORAGE_ERROR && !strcmp(issue.step,"RESET_SYNC"));
+    assert(log_contains(archived,SESSION_TAG));
+    bad_mount_sync = 0;
+    assert(!reset_session(&issue) && !check_session(&issue));
+    assert(!unlink(archived) && !loads && !starts && !handoffs);
+    puts("OK reset previous and current versions without logs, backup collision, rename and sync retry");
+}
+
 int main(void) {
     char dir[] = "/tmp/cropad-test-XXXXXX";
     assert(mkdtemp(dir) && !chdir(dir));
 
+    test_reset_press();
     StartupLog log = logger();
     short_log_write = 1;
     assert(!log_before(&log, "MAIN") && !log_after(&log, "MAIN", 0, 7));
@@ -187,6 +243,8 @@ int main(void) {
     FILE *prior = fopen(PRIOR_PATH,"w"); assert(prior);
     fputs("CroPad/CRPD00365/0.2.1\n",prior); fclose(prior);
     assert(check_session(&issue)==LOCK_HELD);
+    assert(!reset_session(&issue) && log_contains(archived,"CroPad/CRPD00365/0.2.1"));
+    assert(!unlink(archived));
     prior = fopen(PRIOR_PATH,"w"); assert(prior);
     fputs(PRIOR_TAG,prior); fclose(prior);
     assert(!check_session(&issue));
@@ -196,11 +254,13 @@ int main(void) {
     prior=fopen(old23,"w"); assert(prior); fputs("CroPad/CRPD00365/0.2.3\n",prior); fclose(prior);
     assert(!check_session(&issue) && !begin_session(&issue));
     assert(check_session(&issue)==LOCK_HELD && !end_session(&issue));
+    assert(!reset_session(&issue) && !access(old23,F_OK) && !access(PRIOR_PATH,F_OK));
     assert(!unlink(old23));
     assert(!unlink(PRIOR_PATH));
     puts("OK legacy marker discrimination, previous evidence preserved, current restart blocked");
     assert(!mkdir(guard, 0700));
     assert(launch(&log, &issue, &seen) == LOCK_HELD && !loads);
+    assert(reset_session(&issue)==STORAGE_ERROR && !strcmp(issue.step,"RESET_TYPE"));
     assert(!rmdir(guard));
     bad_stat = 1;
     assert(launch(&log, &issue, &seen) == STORAGE_ERROR && !loads);
@@ -227,6 +287,7 @@ int main(void) {
     puts("OK stale directory, unknown guard state, firmware, payloads, guard creation, fail-closed log gate");
 
     assert(!unlink(log_ux));
+    test_reset_files();
     handoff_code = -42;
     assert(launch(&log, &issue, &seen) == -42 && loads == 1 && starts == 1 && handoffs == 1);
     assert(!access(guard, F_OK) && launch(&log, &issue, &seen) == LOCK_HELD);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <string.h>
+#include <stdio.h>
 #ifndef SESSION_HOST
 #include <psp2/io/stat.h>
 #include <psp2/io/fcntl.h>
@@ -9,7 +10,7 @@
 #include "version.h"
 
 #define SESSION_DIR "ux0:data"
-// Preserve the 0.2.2 marker as evidence. Never remove or rewrite it.
+// Valid legacy markers are historical and do not block startup.
 #define PRIOR_PATH SESSION_DIR "/CroPad-020-running"
 #define PRIOR_TAG "CroPad/CRPD00365/0.2.2\n"
 #define SESSION_PATH SESSION_DIR "/CroPad-024-running"
@@ -44,27 +45,67 @@ static int ensure_data_dir(const char *dir, FileIssue *issue) {
 }
 
 #ifdef LAUNCHER
-static int check_session(FileIssue *issue) {
+static const struct {
+    const char *path, *legacy_tag;
+} guards[] = {
+    {PRIOR_PATH, PRIOR_TAG},
+    {SESSION_DIR "/CroPad-023-running", "CroPad/CRPD00365/0.2.3\n"},
+    {SESSION_PATH, NULL},
+};
+
+static int check_guard(unsigned i, FileIssue *issue) {
     SceIoStat st = {0};
-    const char *paths[] = {PRIOR_PATH, SESSION_DIR "/CroPad-023-running"};
-    const char *tags[] = {PRIOR_TAG, "CroPad/CRPD00365/0.2.3\n"};
-    for (int i=0; i<2; ++i) {
-        int prior = sceIoGetstat(paths[i], &st);
-        if (prior >= 0) {
-            if (!SCE_S_ISREG(st.st_mode) || st.st_size != sizeof(PRIOR_TAG)-1) return LOCK_HELD;
-            int previous = sceIoOpen(paths[i], SCE_O_RDONLY, 0);
-            if (previous < 0) return file_problem(issue, "OLD_OPEN", previous);
-            char bytes[sizeof(PRIOR_TAG)] = {0};
-            int n = sceIoRead(previous, bytes, sizeof bytes);
-            int closed = sceIoClose(previous);
-            if (closed < 0 || n != sizeof(PRIOR_TAG)-1 || memcmp(bytes, tags[i], sizeof(PRIOR_TAG)-1))
-                return LOCK_HELD;
-        } else if (prior != IO_NOT_FOUND) return file_problem(issue,"OLD_STAT",prior);
-    }
-    int rc = sceIoGetstat(SESSION_PATH, &st);
-    if (rc >= 0)
+    const char *path = guards[i].path, *tag = guards[i].legacy_tag;
+    int rc = sceIoGetstat(path, &st);
+    if (rc == IO_NOT_FOUND) return 0;
+    if (rc < 0) return file_problem(issue, "GUARD_STAT", rc);
+    if (!tag || !SCE_S_ISREG(st.st_mode) || st.st_size != sizeof(PRIOR_TAG)-1)
         return LOCK_HELD;
-    return rc == IO_NOT_FOUND ? 0 : file_problem(issue, "GUARD_STAT", rc);
+
+    int fd = sceIoOpen(path, SCE_O_RDONLY, 0);
+    if (fd < 0) return file_problem(issue, "OLD_OPEN", fd);
+    char bytes[sizeof(PRIOR_TAG)];
+    int n = sceIoRead(fd, bytes, sizeof bytes);
+    int closed = sceIoClose(fd);
+    if (closed < 0) return file_problem(issue, "OLD_CLOSE", closed);
+    if (n != sizeof(PRIOR_TAG)-1) return file_problem(issue, "OLD_READ", n);
+    return memcmp(bytes, tag, sizeof(PRIOR_TAG)-1) ? LOCK_HELD : 0;
+}
+
+static int check_session(FileIssue *issue) {
+    for (unsigned i = 0; i < sizeof guards / sizeof guards[0]; i++) {
+        int rc = check_guard(i, issue);
+        if (rc) return rc;
+    }
+    return 0;
+}
+
+// Explicit launcher recovery only. Keep the original marker for diagnostics.
+// The normal START path still checks the driver ABI and IDLE before opening BT.
+static int reset_session(FileIssue *issue) {
+    for (unsigned i = 0; i < sizeof guards / sizeof guards[0]; i++) {
+        int rc = check_guard(i, issue);
+        if (!rc) continue;
+        if (rc != LOCK_HELD) return rc;
+        const char *path = guards[i].path;
+        SceIoStat st = {0};
+        rc = sceIoGetstat(path, &st);
+        if (rc < 0) return file_problem(issue, "RESET_STAT", rc);
+        if (!SCE_S_ISREG(st.st_mode)) return file_problem(issue, "RESET_TYPE", (int)st.st_mode);
+        char backup[80];
+        unsigned long long stamp = sceKernelGetSystemTimeWide();
+        do {
+            snprintf(backup, sizeof backup, "%s.%llu.bak", path, stamp++);
+            rc = sceIoGetstat(backup, &st);
+        } while (rc >= 0);
+        if (rc != IO_NOT_FOUND) return file_problem(issue, "RESET_BACKUP", rc);
+        rc = sceIoRename(path, backup);
+        if (rc < 0) return file_problem(issue, "RESET_RENAME", rc);
+    }
+    int rc = sceIoSync("ux0:", 0);
+    if (rc < 0) return file_problem(issue, "RESET_SYNC", rc);
+    *issue = (FileIssue){0};
+    return check_session(issue);
 }
 #endif
 

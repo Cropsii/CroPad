@@ -94,9 +94,9 @@ All four additional buttons can be individually assigned to the rear panel, fron
 | Bluetooth queue overflows or inputs lag | Try the 250 or 125 Hz polling preset. Reduce wireless interference. |
 | Profile changed | Windows may need to remove only the old Vita pairing and discover it again to refresh the HID descriptor. |
 | Black display | Short SELECT + START wakes it. Try black-frame mode if display power-off affects touch. |
-| Crash / previous session interrupted | Reboot. Preserve the log and crash guard. Do not repeatedly start the driver after a crash. |
+| Crash / previous session interrupted | Restart your Vita after a crash. On the interrupted session screen, hold **X for 2 seconds** to return to settings, then press START to connect. Your settings and saved PC are preserved. No file management is needed. |
 
-Log path is `ux0:data/CroPad-1.5.0.log` (fallback `uma0:data/`). Settings are stored in `ux0:data/CroPad.cfg`; the saved host is in `CroPad.host`. **Do not share CroPad.host**: it contains the Bluetooth address of your paired computer. Review any log for private information before sharing. Submit issues with firmware, controller profile, symptom and sanitized diagnostic details.
+Log path is `ux0:data/CroPad-1.5.1.log` (fallback `uma0:data/`). Settings are stored in `ux0:data/CroPad.cfg`; the saved host is in `CroPad.host`. **Do not share CroPad.host**: it contains the Bluetooth address of your paired computer. Review any log for private information before sharing. Submit issues with firmware, controller profile, symptom and sanitized diagnostic details.
 
 ## Automated builds
 

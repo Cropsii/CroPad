@@ -1,9 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "settings.h"
 // taiHEN loads in kernel context. app0: is used for the app's own SELF.
 #define CRO_MODULE "ux0:app/" TITLEID "/cropadbt141.skprx"
 #define OLD_LIBRARY ((int)0x8002D013u)
 #define LIVE_SELF "app0:live.self"
+
+// Require a fresh, uninterrupted press. Holding X through startup or another
+// shortcut must never trigger recovery.
+static bool reset_requested(Hold *key, bool cross_only, bool pressed, u32 t, u32 *progress) {
+    if (!cross_only || (!key->down && !pressed)) {
+        *key = (Hold){0};
+        return false;
+    }
+    bool done = held_for(key, true, t, 2000000u);
+    *progress = key->done ? 0 : (t-key->since)/20000u;
+    return done;
+}
 
 static int check_payload(const char *path) {
     SceIoStat st = {0};

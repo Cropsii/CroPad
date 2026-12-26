@@ -314,6 +314,7 @@ int main(void) {
     Hold clear_host={0};
     bool clearing=false;
 #ifdef LAUNCHER
+    Hold reset_key = {0};
     u.launch = 1;
     log_before(&log, "GUARD_CHECK");
     u.err = check_session(&u.io);
@@ -402,7 +403,9 @@ int main(void) {
             first_ctrl = false;
         }
         if (sampled < 1) {
-#ifndef LAUNCHER
+#ifdef LAUNCHER
+            reset_key = (Hold){0};
+#else
             if(!u.launch&&!u.err){
                 cro141Call(POLL,poll_word(8u<<16,observed),CENTER);
                 confirm=false;swallow=true;
@@ -450,6 +453,15 @@ int main(void) {
         u.b=buttons(c.buttons,zones);
         u.a=sticks_for(u.prefs,c.lx,c.ly,c.rx,c.ry);
 #ifdef LAUNCHER
+        if (u.err == LOCK_HELD && u.launch == 1 &&
+            reset_requested(&reset_key, c.buttons == SCE_CTRL_CROSS,
+                            pressed == SCE_CTRL_CROSS, t, &u.hold)) {
+            int result = reset_session(&u.io);
+            log_file_result(&log, "SESSION_RESET", result, u.io);
+            u.reset_error = result != 0;
+            if (!result) u.err = 0;
+            paint = 0;
+        }
         if(!u.err&&start_tap){
             if(!store_prefs(u.prefs)){
                 u.record_error=true;

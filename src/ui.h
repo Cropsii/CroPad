@@ -17,7 +17,7 @@ typedef struct {
     bool sensor_error,saved,rejoin;
     int dial,dial_code;
     int row;
-    bool menu,no_front,no_back,record_error;
+    bool menu,no_front,no_back,record_error,reset_error;
 } UI;
 
 static const char *tr(bool ru, const char *en, const char *rus) {
@@ -366,12 +366,11 @@ static void link_icon(u32 color, int state) {
 static const char *startup_error(bool ru, int err) {
     switch (err) {
     case -102: return tr(ru,"Turn on Bluetooth in Vita settings.","Включи Bluetooth в настройках Vita.");
-    case LOCK_HELD: return tr(ru,"Previous session interrupted. Save the log.","Прошлый сеанс прерван. Сохрани журнал.");
     case STORAGE_ERROR: return tr(ru,"Check free space on the memory card.","Проверь место на карте памяти.");
     case -105: return tr(ru,"Firmware 3.65 required.","Нужна прошивка 3.65.");
     case -117: return tr(ru,"Driver busy. Restart your Vita.","Драйвер занят. Перезагрузи Vita.");
     case -120: return tr(ru,"Driver out of date. Restart your Vita.","Версия драйвера устарела. Перезагрузи Vita.");
-    default: return tr(ru,"Save the CroPad log before restarting.","Сохрани журнал CroPad перед повторным запуском.");
+    default: return tr(ru,"Restart your Vita and open CroPad again.","Перезагрузи Vita и снова открой CroPad.");
     }
 }
 static const char *dial_error(bool ru, u32 rc) {
@@ -395,7 +394,14 @@ static void connection(UI u) {
     int icon = 0;
     char code[48];
     const char *heading, *hint, *sub = "";
-    if (u.err) {
+    bool recovery = u.err == LOCK_HELD && u.launch == 1;
+    if (recovery) {
+        icon = -1;
+        heading = tr(ru,"Previous session interrupted","Прошлый сеанс прерван");
+        hint = u.reset_error ?
+            tr(ru,"Reset failed. Check the memory card and retry.","Сброс не удался. Проверь карту памяти и повтори.") :
+            tr(ru,"If your Vita crashed, restart it before resetting.","После сбоя сначала перезагрузи Vita.");
+    } else if (u.err) {
         icon = -1;
         heading = tr(ru,"Connection stopped","Подключение остановлено");
         hint = startup_error(ru,u.err);
@@ -460,7 +466,13 @@ static void connection(UI u) {
     link_icon(tint,icon);
     text(480,277,title,ALIGN_CENTER,INK,heading);
     mid(480,323,hint,icon ? tint : INK);
-    if (timer) {
+    if (recovery) {
+        const char *action = tr(ru,"Hold X for 2 seconds to reset the session",
+                                  "Удерживай X 2 секунды, чтобы сбросить сеанс");
+        mid(480,380,action,GOLD);
+        text(480,417,small,ALIGN_CENTER,DIM,
+             tr(ru,"Your settings and saved PC will stay intact.","Настройки и сохранённый ПК останутся на месте."));
+    } else if (timer) {
         int total = u.rejoin ? DIAL_SEC : returning ? RETURN_SEC : SEARCH_SEC;
         int left = u.remaining < 0 ? 0 : u.remaining > total ? total : u.remaining;
         snprintf(code,sizeof code,tr(ru,"%d sec left","Осталось  %d с"),left);

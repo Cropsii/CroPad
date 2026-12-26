@@ -21,7 +21,8 @@ int main(int argc,char **argv){
  UI u={.launch=argc==1,.battery=91,.remaining=90,.a=CENTER,.b=8<<16,.st=DISC,.prefs=defaults};
  if(argc>1&&!strcmp(argv[1],"game")){u.st=LIVE;u.rates=(Rates){498,120,87,true,true};u.prefs.item[2]=u.prefs.item[3]=FRONT;u.b|=1|64;}
  if(argc>1&&!strcmp(argv[1],"settings")){u.launch=1;u.row=RATE;}
- if(argc>1&&!strcmp(argv[1],"error"))u.err=LOCK_HELD;
+ if(argc>1&&!strcmp(argv[1],"error")){u.launch=1;u.err=LOCK_HELD;}
+ if(argc>1&&!strcmp(argv[1],"reset-failed")){u.launch=1;u.err=LOCK_HELD;u.reset_error=true;}
  if(argc>1&&!strcmp(argv[1],"back")){u.st=RETURNING;u.remaining=37;}
  if(argc>1&&!strcmp(argv[1],"ok")){u.st=RETURNING|LINK|INTERRUPT|CONTROL;u.ready=1;}
  if(argc>1&&!strcmp(argv[1],"expired")){u.st=EXPIRED;}

@@ -36,6 +36,11 @@ static void check_language(int lang) {
     u.dial_code = (int)0x802f0202u;
     draw(u);
     u.err = LOCK_HELD;
+    u.launch = 1;
+    draw(u);
+    u.reset_error = true;
+    draw(u);
+    u.err = STORAGE_ERROR;
     draw(u);
 }
 int main(void) {
