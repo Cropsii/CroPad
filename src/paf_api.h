@@ -22,7 +22,6 @@ void native_text(int id, const char *label);
 void native_pressed(int id, int pressed);
 void native_mapping(int id, int selected, int held);
 void native_progress(int id, int percent);
-void native_light(float red,float green,float blue);
 void native_glints(int on);
 int native_image(int id, int width, int height, const uint32_t *pixels);
 void native_row(int index, const char *key, const char *value, int icon_widget);

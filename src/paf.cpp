@@ -194,9 +194,6 @@ void native_progress(int id,int percent) {
     native_visible(id,percent>=0);
     if (percent>=0) static_cast<ProgressBar *>(widgets[id])->SetValue(percent>100 ? 100 : percent);
 }
-void native_light(float red,float green,float blue) {
-    widgets[W_rim]->SetColor(red,green,blue,1.0f);
-}
 void native_glints(int on) {
     graph::Surface *source=surfaces[W_glint_palette];
     for (int id=W_glint_palette;id<=W_glint_pick3;id++) {
@@ -248,8 +245,11 @@ static void loaded(Plugin *p) {
         visible[id]=true;
     }
     native_visible(W_wave,0);
-    native_visible(W_rim,0);
-    widgets[W_rim]->DisableEvent(EV_TOUCH | EV_POINT);
+    // The four game buttons are indicators only. A PAF button normally
+    // animates a front tap even without a callback, bypassing touches().
+    // Let native_pressed reflect the same filtered input as the game.
+    for (int id : {W_zone0,W_zone1,W_zone2,W_zone3})
+        widgets[id]->DisableEvent(EV_TOUCH | EV_POINT | EV_GESTURE_SINGLE | EV_GESTURE_MULTI);
     for (int id=W_glint_palette;id<=W_glint_pick3;id++)
         widgets[id]->DisableEvent(EV_TOUCH | EV_POINT);
     native_glints(0);

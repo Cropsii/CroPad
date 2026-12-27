@@ -74,31 +74,6 @@ static void test_tilt(void){
     puts("OK PAF tilt throttle, time wrap, bevel limits, texture retry and sensor failures");
 }
 
-static void test_light(void){
-    Effects e={0};
-    UI u={.prefs=defaults,.st=LIVE,.feedback=0x1ff0000};
-    assert(!ds4_light(&u,PAGE_PLAY));
-    u.prefs.ds=1;
-    assert(!ds4_light(&u,PAGE_DARK) && !ds4_light(&u,PAGE_SETTINGS));
-    u.st|=PAUSED;
-    assert(!ds4_light(&u,PAGE_PLAY));
-    u.st=LIVE;
-    u32 t=UINT32_MAX-1;
-    rim_frame(&e,ds4_light(&u,PAGE_PLAY),t);
-    assert(rim_on && rim_uploads==1 && rim_rgb[0]==1 && !rim_rgb[1] && !rim_rgb[2]);
-    assert((screen[0][0]>>24)>150 && !(screen[68][120]>>24));
-    for(int i=0;i<30;i++)rim_frame(&e,0xff0000,t+=16667u);
-    assert(tint_updates==1);
-    rim_frame(&e,0x0000ff,t+=16667u);
-    assert(rim_rgb[0]>0 && rim_rgb[2]>0 && !rim_rgb[1]);
-    for(int i=0;i<32;i++)rim_frame(&e,0x0000ff,t+=16667u);
-    assert(!rim_rgb[0] && rim_rgb[2]==1 && rim_uploads==1);
-    rim_frame(&e,0,t);
-    assert(!rim_on);
-    rim_frame(&e,0x00ff00,t);
-    assert(rim_on && rim_rgb[1]==1 && !rim_rgb[2] && rim_uploads==1);
-    puts("OK DS4 edge lighting, channel order, blending, mask reuse, pause and dark screen");
-}
 static void save_wave(const Wave *w) {
     wave_paint(w,WAVE_WIDTH,WAVE_HEIGHT);
     for(int y=0;y<WAVE_HEIGHT;y++)
@@ -192,10 +167,76 @@ static void test_profile_symbols(void){
     puts("OK Vita profile icons: Isaac, four layouts, empty slots, upload retry and disabled labels");
 }
 
+static void test_play_symbols(void){
+    UI u={.prefs=defaults,.st=LIVE,.a=CENTER,.b=8u<<16};
+    u.labels.slot=1;
+    GameLabels *g=&u.labels.game;
+    strcpy(g->action[LABEL_R2].s,"Огонь");
+    strcpy(g->action[LABEL_R].s,"ЖЖЖЖЖЖЖЖЖЖЖЖ");
+    for(int icon=1;icon<ICON_COUNT;icon++){
+        g->icon[LABEL_R2]=icon;
+        g->icon[LABEL_R]=icon==ICON_TARGET ? ICON_BOLT : ICON_TARGET;
+        u.labels.swaps=0;
+        u.b=8u<<16;
+        native_present(&u);
+        u32 trigger=symbols_drawn[W_symbol1],bumper=symbols_drawn[W_badge1];
+        assert(trigger && bumper && trigger!=bumper);
+        for(int swap=0;swap<=SWAP_BOTH;swap++){
+            bool right=swap&SWAP_R;
+            u.labels.swaps=swap;
+            u.b=(8u<<16)|32u;
+            native_present(&u);
+            assert(symbols_drawn[W_badge1]==(right ? trigger : bumper));
+            assert(symbols_drawn[W_symbol1]==(right ? bumper : trigger));
+            assert(!strcmp(captions[W_shoulder1],right ? "● R2" : "● R1"));
+            assert(!strcmp(captions[W_ability1],g->action[right ? LABEL_R2 : LABEL_R].s));
+            assert(!*captions[W_plain1] && !symbols_drawn[W_badge0]);
+        }
+    }
+    u.labels.slot=0;
+    native_present(&u);
+    assert(!symbols_drawn[W_badge1] && !*captions[W_shoulder1] && !*captions[W_ability1]);
+    assert(!strcmp(captions[W_plain1],"● R2"));
+    u.labels.slot=1;
+    g->action[LABEL_R2]=(Caption){0};
+    fail_image=W_badge1;
+    native_present(&u);
+    assert(*captions[W_plain1] && !*captions[W_shoulder1]);
+    native_present(&u);
+    assert(!*captions[W_plain1] && *captions[W_shoulder1] && symbols_drawn[W_badge1]);
+    assert(!*captions[W_ability1]);
+    puts("OK gameplay R1/R2 swap, 144 icons, independent labels, no profile, upload retry");
+}
+
+static void test_zone_feedback(void){
+    UI u={.prefs=defaults,.st=LIVE,.a=CENTER};
+    for(int i=0;i<4;i++){
+        int x=i%2 ? 1600 : 320,y=i/2 ? 840 : 180;
+        u32 front=touch_zone(x,y,0,1087),rear=touch_zone(x,y,108,889);
+        assert(front==masks[i] && rear==masks[i]);
+        for(int mode=REAR;mode<=NONE;mode++)for(int swap=0;swap<=SWAP_BOTH;swap++){
+            u.prefs.item[i]=mode;
+            u.labels.swaps=swap;
+            for(int fingers=3;fingers>=0;fingers--){
+                bool on=((fingers&1) && (mode==FRONT || mode==BOTH)) ||
+                        ((fingers&2) && (mode==REAR || mode==BOTH));
+                u.b=buttons(0,touches(u.prefs,fingers&2 ? rear : 0,fingers&1 ? front : 0));
+                native_present(&u);
+                for(int j=0;j<4;j++)assert(button_down[W_zone0+4*j]==(j==i && on));
+                int k=label_index(i,swap);
+                assert(!strcmp(captions[W_key0+4*i],zone_names[k]));
+                u32 sent=k<4 ? masks[k] : 16u<<(k-LABEL_L);
+                assert((map_shoulders(u.b,swap)&0xfff)==(on ? sent : 0));
+            }
+        }
+    }
+    puts("OK all four gameplay indicators match mapped input for rear, front, both and off");
+}
+
 int main(int argc,char **argv){
     if(argc>1 && !strcmp(argv[1],"--waves")){preview();return 0;}
     record=argc>1;
-    if(!record){test_waves();test_profile_symbols();test_tilt();test_light();}
+    if(!record){test_waves();test_profile_symbols();test_tilt();test_play_symbols();test_zone_feedback();}
     Wave w={0};
     for(int ru=record;ru<2;ru++){
         UI u={.prefs=defaults,.launch=1,.battery=84,.a=CENTER,.b=8u<<16};

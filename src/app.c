@@ -844,10 +844,10 @@ int main(void) {
             u32 digital=game_keys(&shortcut,c.buttons,mute,t);
             u32 input=mute?8u<<16:buttons(digital,zones&~blocked_zones);
             u32 analog=mute?CENTER:release_sticks(u.a,&blocked_sticks);
-            if(!mute){
-                u.b=input;u.a=analog;
-                input=map_shoulders(input,u.labels.swaps);
-            }
+            // Gameplay indicators show only accepted controls, in Vita
+            // positions. Keep the menu's input test live while paused.
+            if(!u.menu){u.b=input;u.a=analog;}
+            if(!mute)input=map_shoulders(input,u.labels.swaps);
             // Bind the press AND the release to the previously displayed link.
             if(!wait && u.ready && !(u.st&(LIVE|PAUSED)) && (pressed&SCE_CTRL_CROSS)){
                 confirm=true;

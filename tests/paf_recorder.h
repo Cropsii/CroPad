@@ -14,20 +14,15 @@ static const int caption_width[]={
 };
 static unsigned checked[W_COUNT];
 static int page,record,profiles,fail_image=-1,pages_drawn;
-static int tint_updates,rim_uploads,glints_on,rim_on;
-static float rim_rgb[3];
+static int glints_on;
+static bool button_down[W_COUNT];
 void native_glints(int on){glints_on=on;}
-void native_light(float red,float green,float blue){
-    rim_rgb[0]=red;rim_rgb[1]=green;rim_rgb[2]=blue;tint_updates++;
-    for(int i=0;i<3;i++)assert(rim_rgb[i]>=0 && rim_rgb[i]<=1);
-}
 static int row_icons[MAX_ROWS];
 static u32 symbols_drawn[W_COUNT];
 static char captions[W_COUNT][256];
 static const char *name(int id) {assert(id>=0 && id<W_COUNT);return names[id];}
 void native_page(int id) {pages_drawn++;page=id;if(record)printf("page %d\n",id);}
 void native_visible(int id,int on){
-    if(id==W_rim)rim_on=on;
     if(record)printf("show %s %d\n",name(id),!!on);
 }
 void native_text(int id,const char *s){
@@ -43,7 +38,11 @@ void native_text(int id,const char *s){
     }
     if(s){assert(strlen(s)<256);if(record)printf("text %s %s\n",name(id),s);}
 }
-void native_pressed(int id,int on){if(id==W_footer0)profiles=on;if(record)printf("press %s %d\n",name(id),!!on);}
+void native_pressed(int id,int on){
+    button_down[id]=on!=0;
+    if(id==W_footer0)profiles=on;
+    if(record)printf("press %s %d\n",name(id),!!on);
+}
 void native_mapping(int id,int selected,int held){
     assert(id>=W_map0 && id<=W_map5);
     if(record)printf("map %s %d %d\n",name(id),selected,held);
@@ -51,7 +50,6 @@ void native_mapping(int id,int selected,int held){
 void native_progress(int id,int n){native_visible(id,n>=0);if(record)printf("progress %s %d\n",name(id),n);}
 int native_image(int id,int w,int h,const uint32_t *p){
     assert(w<=960 && h<=544 && !(w%16));
-    if(id==W_rim)rim_uploads++;
     if(id==W_diagram){
         assert(w==448 && h==192 && p);
         for(int y=20;y<=171;y++)

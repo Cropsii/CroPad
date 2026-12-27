@@ -84,7 +84,28 @@ with zipfile.ZipFile(sys.argv[1]) as pkg:
             gw,gh=map(int,glint.get("size").split(","))
             x,y=map(int,glint.get("pos").split(","))
             require(2*abs(x)+gw<w and 2*abs(y)+gh<h,"glint outside button")
-    require(layout.find(".//plane[@id='game']/plane[@id='rim']") is not None,"DS4 rim")
+    game=layout.find(".//plane[@id='game']")
+    require(game.find(".//*[@id='rim']") is None, "no DS4 screen glow")
+
+    def game_box(name):
+        hint=game.find(f"./*[@id='{name}']/layout_hint")
+        x,y=map(int,hint.get("pos").split(","))
+        w,h=map(int,hint.get("size").split(","))
+        return 480+x-w//2,272-y-h//2,480+x+w//2,272-y+h//2
+
+    for side,stick in enumerate((92,868)):
+        zone=game_box(f"zone{side}")
+        badge=game_box(f"badge{side}")
+        plain=game_box(f"plain{side}")
+        label=game_box(f"shoulder{side}")
+        action=game_box(f"ability{side}")
+        require(badge[0]+badge[2]==plain[0]+plain[2]==2*stick,"badge above its stick")
+        for box in (badge,plain,label,action):
+            require(zone[0]<=box[0]<box[2]<=zone[2] and
+                    zone[3]<box[1]<box[3]<game_box("sticks")[1],"shoulder in its lane")
+        for boxes in ((badge,label,action),(plain,action)):
+            ordered=sorted(boxes)
+            require(all(a[2]<=b[0] for a,b in zip(ordered,ordered[1:])), "separate shoulder labels")
     caption_style=layout.find(".//style_text[@id='button_text']/textobj")
     require(int(caption_style.get("font_size"))<=18 and caption_style.get("word_wrap")=="0"
             and caption_style.get("ellipsis")=="1", "native button font and overflow")

@@ -113,17 +113,20 @@ button(status, "back", 143, 508, 246)
 button(status, "search", 817, 508, 246)
 
 game = add(page, "plane", "game")
-# Ambient light sits behind every game control, including the touchpad.
-image(game, "rim", 480, 272, 960, 544)
 for i in range(4):
     x, y = 162+636*(i%2), 99+346*(i//2)
     button(game, f"zone{i}", x, y, 300, 174, caption=False)
     text(game, f"key{i}", x, y-42, "title")
     image(game, f"symbol{i}", x, y)
     text(game, f"action{i}", x, y+43, limit=276)
-for i in range(2):
-    text(game, f"shoulder{i}", 184+610*i, 221, "compact", limit=264)
-    image(game, f"badge{i}", 32+610*i, 221)
+for i, stick_x in enumerate((92, 868)):
+    # Keep the physical shoulder's icon above the stick. The button name
+    # occupies the same spot when the profile has no icon for this action.
+    inward = 1 if i == 0 else -1
+    text(game, f"shoulder{i}", stick_x-48*inward, 212, "compact", limit=56)
+    image(game, f"badge{i}", stick_x, 212)
+    text(game, f"plain{i}", stick_x, 212, "compact", limit=48)
+    text(game, f"ability{i}", stick_x+122*inward, 212, f"ability_text{i}", limit=196)
 for i, y in enumerate((35, 83, 132, 379)):
     text(game, f"stat{i}", 480, y, limit=300)
 image(game, "sticks", 480, 293, 960, 120)
@@ -177,6 +180,10 @@ for name, size, color in (("normal", 18, "1, 1, 1, 1"), ("title", 22, "1, 1, 1, 
     style = ET.SubElement(table, "style_text", textobj="glyphs", id=name)
     ET.SubElement(style, "textobj", font_size=str(size), color=color,
                   align_x="1", align_y="1", word_wrap="0", ellipsis="1", id="glyphs")
+for i, align in enumerate(("0", "2")):
+    style = ET.SubElement(table, "style_text", textobj="glyphs", id=f"ability_text{i}")
+    ET.SubElement(style, "textobj", font_size="16", color="0.76, 0.81, 0.88, 1",
+                  align_x=align, align_y="1", word_wrap="0", ellipsis="1", id="glyphs")
 # The list textures and pressed state come from the firmware's common resource.
 row = ET.SubElement(table, "style_button", bg_obj="bg", glow_obj="glow", label_obj="label", id="list_entry")
 ET.SubElement(row, "planeobj", texture0="_common_texture_list_70px", id="bg")

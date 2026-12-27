@@ -177,6 +177,8 @@ static void native_icons(const LabelView *v,bool ru) {
     native_text(W_pick3,tr(ru,"□  Remove","□  Убрать"));
 }
 
+_Static_assert(W_shoulder1-W_shoulder0==4 && W_ability1-W_ability0==4,"Shoulder widget order");
+_Static_assert(W_zone3-W_zone0==12 && W_symbol3-W_symbol0==12,"Game zone widget order");
 static void native_game(const UI *u,bool ru) {
     const LabelView *v=&u->labels;
     char s[128];
@@ -191,9 +193,12 @@ static void native_game(const UI *u,bool ru) {
             native_text(W_action0+4*i,*action ? action : value(u->prefs,i,v->swaps));
         } else {
             int side=i-LABEL_L;
-            snprintf(s,sizeof s,"%s%s   %s",u->b&(16<<side) ? "● " : "",zone_names[k],action);
-            native_text(W_shoulder0+2*side,s);
-            native_art(W_badge0+2*side,icon);
+            int offset=4*side;
+            bool shown=native_art(W_badge0+offset,icon)>=0;
+            snprintf(s,sizeof s,"%s%s",u->b&(16<<side) ? "● " : "",zone_names[k]);
+            native_text(W_shoulder0+offset,shown ? s : NULL);
+            native_text(W_plain0+offset,shown ? NULL : s);
+            native_text(W_ability0+offset,*action ? action : NULL);
         }
     }
     bool ds=u->prefs.ds;

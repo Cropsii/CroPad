@@ -26,7 +26,7 @@ New installations start in Classic. Select **Theme → Vita**, hold **SELECT + S
 
 To keep motion controls in games and turn off menu animation, press **SELECT**, pause motion with **□** and apply with **×**.
 
-During **DS4** play the screen edges glow in the lightbar color sent by your PC. The edges stay dark when the game sends no color.
+**During play**, each corner lights up only for the touch surface selected in settings. Shoulder icons sit directly above the sticks. In DS4 mode the thin strip on the touchpad shows the lightbar color sent by your PC.
 
 **Navigation.** Tap a control on the diagram or a row in the list to select it. Tap the selected row to change the value or edit a label. Hold **↓** to move down to **Profiles** and press **×** to open it. You can also press **○** from any settings row.
 
@@ -78,7 +78,7 @@ The project owner has tested pairing and reconnecting on one modified Vita runni
 
 ## Installation
 
-1. If CroPad is running, hold **SELECT + START** to exit. A clean update from v1.9.9 or v2.0.1 uses the same driver and needs no reboot.
+1. If CroPad is running, hold **SELECT + START** to exit. A clean update from v1.9.9, v2.0.1 or v2.0.2 uses the same driver and needs no reboot.
 2. Enable Bluetooth in Vita settings. Disconnect other Bluetooth accessories and disable conflicting controller plugins.
 3. Transfer [CroPad.vpk](https://github.com/Cropsii/CroPad/releases/latest/download/CroPad.vpk) over USB or FTP to a folder such as `ux0:data/` or `uma0:VPK/`.
 4. Open the VPK in VitaShell and confirm installation. You can install over a previous version. CroPad needs no separate kernel plugin or taiHEN configuration changes.
@@ -152,7 +152,7 @@ CroPad saves changes when you connect, disconnect or exit normally. After editin
 | `CroPad.cfg` | Controls, language, display and controller profile |
 | `CroPad.labels` | Six games, their labels and icons, the active slot and L/R layouts |
 | `CroPad.host` | **Keep private.** Contains your PC's Bluetooth address. |
-| `CroPad-2.0.2.log` | Diagnostics. The fallback folder is `uma0:data/`. |
+| `CroPad-2.0.3.log` | Diagnostics. The fallback folder is `uma0:data/`. |
 
 When reporting a problem, include your firmware, profile and steps to reproduce it. Remove personal information from any logs you share.
 

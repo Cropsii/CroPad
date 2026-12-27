@@ -140,8 +140,32 @@ static void check_icons(void) {
         for (int j=0;j<i;j++) assert(memcmp(pixels[i],pixels[j],sizeof pixels[i]));
     puts("OK 144 distinct nonempty icons, unique IDs, both languages, shoulder bounds");
 }
+static void check_shoulder_centres(void) {
+    UI u={.prefs=defaults,.st=LIVE,.a=CENTER,.b=8u<<16};
+    u.labels.slot=1;
+    for(int swap=0;swap<=SWAP_BOTH;swap++)for(int held=0;held<=1;held++){
+        u.labels.swaps=swap;
+        u.b=(8u<<16)|(held ? 48u : 0);
+        for(int i=0;i<LABEL_BUTTONS;i++){
+            u.labels.game.icon[i]=i+1;
+            strcpy(u.labels.game.action[i].s,"ЖЖЖЖЖЖЖЖЖЖЖЖ");
+        }
+        draw(u);
+        for(int side=0;side<2;side++){
+            int button=label_index(LABEL_L+side,swap);
+            int stick=side ? 868 : 92;
+            u32 bg=held ? GOLD : BG;
+            rect(0,0,32,32,bg);
+            hint_icon(16,16,u.labels.game.icon[button],held ? BG : INK,bg);
+            for(int y=0;y<32;y++)
+                assert(!memcmp(&screen[213-16+y][stick-16],screen[y],32*sizeof(u32)));
+        }
+    }
+    puts("OK Classic shoulder symbols centred above both sticks through swaps and presses");
+}
 int main(void) {
     check_icons();
+    check_shoulder_centres();
     check_language(ENGLISH);
     check_language(RUSSIAN);
     puts("OK English and Russian settings widths, game controls, DS4 touch extremes and error frames");

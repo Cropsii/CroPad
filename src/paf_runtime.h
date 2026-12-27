@@ -39,7 +39,6 @@ static void on_paf_frame(void *arg) {
     static Effects effects;
     static int destination;
     static bool reflections;
-    static u32 light;
     if(receive_frame(&scene)) {
         int next=scene.dark ? PAGE_DARK : page_for(&scene.ui);
         input=wave_input(&scene.ui,next);
@@ -49,7 +48,6 @@ static void on_paf_frame(void *arg) {
            !(input.choice&WAVE_STILL))wave.pulse=1.0f;
         destination=next;
         reflections=menu_motion(&scene.ui,next);
-        light=ds4_light(&scene.ui,destination);
         if(scene.dark)native_page(PAGE_DARK);
         else {
             native_present(&scene.ui);
@@ -61,7 +59,6 @@ static void on_paf_frame(void *arg) {
     if(atomic_load(&paf_state)==PAF_READY) {
         u32 t=now();
         glint_frame(&effects,reflections ? atomic_load(&reflected) : 0);
-        rim_frame(&effects,light,t);
         wave_frame(&wave,input,t);
         return;
     }

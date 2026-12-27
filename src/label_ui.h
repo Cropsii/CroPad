@@ -95,12 +95,22 @@ static void shoulder_caption(const GameLabels *g,int position,u8 swaps,int x,int
     u32 bg=on ? GOLD : BG, fg=on ? BG : INK;
     box(x,y,300,36,6,on ? GOLD : EDGE);
     box(x+1,y+1,298,34,5,bg);
-    text(x+9,y+18,small,ALIGN_LEFT,fg,label_button(position,swaps));
-    rect(x+68,y+7,1,22,on ? BG : EDGE);
     const char *s=action_text(g,i,ru);
-    if (g->icon[i]) hint_icon(x+86,y+18,g->icon[i],fg,bg);
-    if (!*s && !g->icon[i]) s=tr(ru,"Shoulder button","Кнопка на корпусе");
-    text(x+(g->icon[i] ? 103 : 82),y+18,small,ALIGN_LEFT,on ? BG : DIM,s);
+    if (g->icon[i]) {
+        // Mirror the row around the screen centre, keeping artwork upright.
+        bool right=position==LABEL_R;
+        int edge=right ? x+300 : x,dir=right ? -1 : 1;
+        int align=right ? ALIGN_RIGHT : ALIGN_LEFT;
+        text(edge+7*dir,y+18,small,align,fg,label_button(position,swaps));
+        rect(edge+61*dir,y+7,1,22,on ? BG : EDGE);
+        hint_icon(edge+80*dir,y+18,g->icon[i],fg,bg);
+        text(edge+99*dir,y+18,small,align,on ? BG : DIM,s);
+    }else{
+        text(x+9,y+18,small,ALIGN_LEFT,fg,label_button(position,swaps));
+        rect(x+68,y+7,1,22,on ? BG : EDGE);
+        if(!*s)s=tr(ru,"Shoulder button","Кнопка на корпусе");
+        text(x+82,y+18,small,ALIGN_LEFT,on ? BG : DIM,s);
+    }
 }
 static void keyboard_view(const LabelView *v,bool ru) {
     text(40,40,title,ALIGN_LEFT,INK,v->row ? tr(ru,"Button label","Подпись кнопки") :
