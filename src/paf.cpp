@@ -12,15 +12,21 @@ static Framework *framework;
 static Plugin *plugin;
 static Widget *widgets[W_COUNT];
 static const char *const names[]={
-#define WIDGET(name,parent) #name,
+#define WIDGET(name,parent,cap) #name,
 #include "widgets.inc"
 #undef WIDGET
 };
 static const int parents[]={
-#define WIDGET(name,parent) parent,
+#define WIDGET(name,parent,cap) parent,
 #include "widgets.inc"
 #undef WIDGET
 };
+static const char *const caption_names[]={
+#define WIDGET(name,parent,cap) cap ? #name "_label" : nullptr,
+#include "widgets.inc"
+#undef WIDGET
+};
+static Widget *text_targets[W_COUNT];
 static ListView *row_list;
 static int page, pending, selected=-1, row_count;
 static char labels[W_COUNT][256];
@@ -149,7 +155,7 @@ void native_text(int id,const char *s) {
     native_visible(id,s!=nullptr);
     if (!s || !sce_paf_strcmp(labels[id],s)) return;
     sce_paf_snprintf(labels[id],sizeof labels[id],"%s",s);
-    label(widgets[id],s);
+    label(text_targets[id],s);
 }
 void native_pressed(int id,int on) {
     if (pressed[id]==!!on) return;
@@ -204,6 +210,14 @@ static void loaded(Plugin *p) {
         widgets[id]=parent->FindChild(names[id]);
         if (!widgets[id]) return;
         touch_only(widgets[id]);
+        text_targets[id]=widgets[id];
+        if (caption_names[id]) {
+            Widget *caption=widgets[id]->FindChild(caption_names[id]);
+            if (caption) {
+                touch_only(caption);
+                text_targets[id]=caption;
+            }
+        }
         visible[id]=true;
     }
     native_visible(W_wave,0);

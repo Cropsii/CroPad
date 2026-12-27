@@ -2,7 +2,7 @@
 #pragma once
 #include <stdint.h>
 enum {
-#define WIDGET(name,parent) W_##name,
+#define WIDGET(name,parent,cap) W_##name,
 #include "widgets.inc"
 #undef WIDGET
     W_COUNT, W_ROW, MAX_ROWS=16

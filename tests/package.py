@@ -61,11 +61,23 @@ with zipfile.ZipFile(sys.argv[1]) as pkg:
     require(all(layout.find(f".//button[@id='map{i}']") is not None for i in range(6)),
             "hardware map buttons")
     for style in ("_common_default_style_button", "_common_texture_list_70px",
-                  "_common_texture_list_glow_70px", "_common_default_style_text"):
+                  "_common_texture_list_glow_70px", "button_text"):
         require(layout.find(f".//*[@style='{style}']") is not None or
                 layout.find(f".//*[@texture0='{style}']") is not None, style)
     require(len(layout.findall(".//button[@style='_common_default_style_button']")) >= 24,
             "firmware button styles")
+    caption_style=layout.find(".//style_text[@id='button_text']/textobj")
+    require(int(caption_style.get("font_size"))<=18 and caption_style.get("word_wrap")=="0"
+            and caption_style.get("ellipsis")=="1", "native button font and overflow")
+    for button in layout.findall(".//page//button"):
+        name=button.get("id")
+        if name.startswith(("zone","cell","swatch")):
+            continue
+        label=button.find(f"text[@id='{name}_label']/layout_hint")
+        require(label is not None and label.get("adjust")=="0, 0",name+" fixed caption")
+        w,h=map(int,button.find("layout_hint").get("size").split(","))
+        tw,th=map(int,label.get("size").split(","))
+        require(0<tw<=w-24 and 18<=th<=h-8,name+" caption insets")
     print("OK all 5 payloads, PAF plugin, launcher path and driver ID")
     prefix = "sce_sys/livearea/contents/"
     xml = ET.fromstring(pkg.read(prefix + "template.xml"))

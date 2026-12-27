@@ -2,16 +2,30 @@
 #include <assert.h>
 #include "paf_view.h"
 static const char *names[]={
-#define WIDGET(name,parent) #name,
+#define WIDGET(name,parent,cap) #name,
 #include "widgets.inc"
 #undef WIDGET
 };
+static const int caption_width[]={
+#define WIDGET(name,parent,cap) cap,
+#include "widgets.inc"
+#undef WIDGET
+};
+static unsigned checked[W_COUNT];
 static int page,record,profiles;
 static const char *name(int id) {assert(id>=0 && id<W_COUNT);return names[id];}
 void native_page(int id) {page=id;if(record)printf("page %d\n",id);}
 void native_visible(int id,int on){if(record)printf("show %s %d\n",name(id),!!on);}
 void native_text(int id,const char *s){
     native_visible(id,s!=NULL);
+    // Use the bundled 19px semibold metrics as a conservative check for
+    // native 18px labels. The PAF layout also constrains the actual text.
+    if(s && caption_width[id]){
+        if(width(body,s)>caption_width[id])
+            fprintf(stderr,"%s: %s (%d > %d)\n",name(id),s,width(body,s),caption_width[id]);
+        assert(width(body,s)<=caption_width[id]);
+        checked[id]++;
+    }
     if(s){assert(strlen(s)<256);if(record)printf("text %s %s\n",name(id),s);}
 }
 void native_pressed(int id,int on){if(id==W_footer0)profiles=on;if(record)printf("press %s %d\n",name(id),!!on);}
@@ -107,8 +121,16 @@ int main(int argc,char **argv){
 #define CHECK(mode) do {if(!record||!strcmp(argv[1],#mode)){native_present(&u);assert(page==PAGE_##mode);if(record)return 0;}}while(0)
         wave_frame(&w,wave_input(&u,PAGE_SETTINGS),0);
         CHECK(SETTINGS);
+        if(!record){
+            u.prefs.ds=1;CHECK(SETTINGS);
+            u.prefs.gyro=1;u.saved=true;CHECK(SETTINGS);
+            u.menu=true;CHECK(SETTINGS);
+            u.menu=u.saved=false;
+            u.prefs.ds=u.prefs.gyro=0;
+        }
         u.coloring=true;
         for(int i=0;i<WAVE_COLORS;i++){u.draft_color=i;CHECK(COLORS);}
+        u.draft_color|=WAVE_STILL;CHECK(COLORS);
         u.coloring=false;
         for(int i=1;i<=PROFILE_ROW;i++){u.row=i;CHECK(SETTINGS);}
         u.labels.open=true;u.labels.row=1;CHECK(EDITOR);
@@ -127,7 +149,12 @@ int main(int argc,char **argv){
         u.prefs.ds=0;CHECK(PLAY);
         u.err=LOCK_HELD;u.launch=1;CHECK(LINK);
         draw(u);
+        if(!record)for(int id=0;id<W_COUNT;id++){
+            assert(!caption_width[id] || checked[id]);
+            checked[id]=0;
+        }
     }
     assert(!record);
+    puts("OK native button captions fit the inset width in English and Russian");
     puts("OK PAF view bindings, both languages, all pages, controller artwork and recovery");
 }

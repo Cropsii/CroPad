@@ -68,8 +68,8 @@ static void native_menu(const UI *u,bool ru) {
             native_row(i+1,label_button(i,v->swaps),*caption ? caption : "—");
         }
         native_list(v->slot ? LABEL_BUTTONS+1 : 1,v->row);
-        native_text(W_hint,row>=0 ? tr(ru,"Left / right to choose an icon","Влево / вправо для выбора значка") :
-                                    tr(ru,"Choose a game with L / R","Выбери игру кнопками L / R"));
+        native_text(W_hint,row>=0 ? tr(ru,"Left / right   Icon","Влево / вправо   Значок") :
+                                    tr(ru,"L / R   Choose game","L / R   Выбор игры"));
         const char *detail=value(u->prefs,LAYOUT,v->swaps);
         if (row>=0) {
             int icon=v->game.icon[label_index(row,v->swaps)];
@@ -77,10 +77,10 @@ static void native_menu(const UI *u,bool ru) {
             detail=icon ? (ru ? entry.ru : entry.en) : tr(ru,"No icon","Без значка");
         }
         native_text(W_detail,detail);
-        native_text(W_extra,tr(ru,"L   Previous","L   Назад"));
-        native_text(W_aux,tr(ru,"R   Next","R   Вперёд"));
+        native_text(W_extra,tr(ru,"L  Prev","L  Назад"));
+        native_text(W_aux,tr(ru,"R  Next","R  Вперёд"));
         native_text(W_footer0,tr(ru,"○  Back","○  Назад"));
-        native_text(W_footer1,tr(ru,"△  Swap L / R","△  Кнопки L / R"));
+        native_text(W_footer1,tr(ru,"△  Swap L/R","△  Кнопки L/R"));
         native_text(W_confirm,v->slot ? tr(ru,"×  Edit","×  Изменить") : tr(ru,"×  Enable","×  Включить"));
         native_text(W_start,NULL);
         native_text(W_footer2,row>=0 ? tr(ru,"Icon","Значок") : NULL);
@@ -109,14 +109,14 @@ static void native_menu(const UI *u,bool ru) {
     native_text(W_detail,profiles ? (v->slot ? slot_name(v,ru) : tr(ru,"Labels and L / R layout","Подписи и раскладка L / R")) :
         u->menu ? tr(ru,"△   Disconnect","△   Отключить") :
         u->saved ? tr(ru,"Hold △ to forget PC","Удерживай △, чтобы забыть ПК") :
-                   tr(ru,"Tap again to change","Повторный тап меняет значение"));
+                   tr(ru,"Tap again to change","Нажми ещё раз для смены"));
     native_text(W_extra,u->menu ? NULL : u->prefs.ds ? "R   DS4" : "R   HID");
     native_text(W_aux,!u->prefs.ds ? NULL : u->prefs.gyro ? tr(ru,"L   Gyro on","L   Гиро вкл.") :
                                                             tr(ru,"L   Gyro off","L   Гиро выкл."));
     native_text(W_footer0,profiles ? tr(ru,">  Profiles",">  Профили") : tr(ru,"○  Profiles","○  Профили"));
     native_text(W_footer1,tr(ru,"□  Reset","□  Сброс"));
     native_text(W_confirm,profiles ? tr(ru,"×  Open","×  Открыть") :
-                                                              tr(ru,"×  Change","×  Изменить"));
+                                   tr(ru,"×  Change","×  Изменить"));
     native_text(W_start,"START");
     native_text(W_footer2,u->menu ? tr(ru,"Resume","Вернуться") :
         u->saved ? tr(ru,"My PC","Мой ПК") : tr(ru,"Connect","Подключить"));
@@ -157,8 +157,8 @@ static void native_icons(const LabelView *v,bool ru) {
     }
     native_text(W_caption,ru ? icon_grid[v->cursor].ru : icon_grid[v->cursor].en);
     native_text(W_pick0,tr(ru,"○  Cancel","○  Отмена"));
-    native_text(W_pick1,tr(ru,"L   Previous","L   Назад"));
-    native_text(W_pick2,tr(ru,"R   Next","R   Вперёд"));
+    native_text(W_pick1,tr(ru,"L  Prev","L  Назад"));
+    native_text(W_pick2,tr(ru,"R  Next","R  Вперёд"));
     native_text(W_pick3,tr(ru,"□  Remove","□  Убрать"));
 }
 
@@ -246,7 +246,7 @@ static void native_present(const UI *u) {
         native_text(W_message4,tr(ru,"Hold SELECT + START to exit","Для выхода удерживай SELECT + START"));
         native_progress(W_progress,info.total ? info.left*100/info.total : -1);
         native_text(W_back,u->launch || u->err ? NULL : tr(ru,"△  Back","△  Назад"));
-        native_text(W_search,u->launch || u->err ? NULL : tr(ru,"□  New search","□  Новый поиск"));
+        native_text(W_search,u->launch || u->err ? NULL : tr(ru,"□  Search again","□  Новый поиск"));
         break;
     }
     }
