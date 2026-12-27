@@ -114,6 +114,8 @@ test: build/widgets.inc tests/test.c src/pad.h $(CORE) src/record.inc | build
 	ASAN_OPTIONS=detect_leaks=0 ./build/ui
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc tests/launch.c -o build/launch-test
 	ASAN_OPTIONS=detect_leaks=0 ./build/launch-test
+	$(HOST_CC) -std=c11 -O1 -g $(HOST_SAN) -Isrc tests/boot.c -o build/boot-test
+	ASAN_OPTIONS=detect_leaks=0 ./build/boot-test
 	$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Isrc tests/layout.c -o build/layout
 	./build/layout
 	$(HOST_CC) -std=c11 -Wall -Wextra -g -O1 $(HOST_SAN) -Isrc $(CORE) tests/test.c -o build/test

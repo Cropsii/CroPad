@@ -414,14 +414,6 @@ int main(void) {
     log_before(&log, "MAIN");
 
     UI u = {.a = CENTER, .b = 8u << 16, .prefs=load_prefs()};
-    LabelBank bank;
-    load_labels(&bank);
-    select_game(&u.labels,&bank);
-    bool labels_dirty=false, touched=false;
-    PC saved=load_pc();
-    u.saved=valid_pc(saved)&&saved.profile==u.prefs.ds;
-    Hold clear_host={0};
-    bool clearing=false;
 #ifdef LAUNCHER
     Hold reset_key = {0};
     u.launch = 1;
@@ -432,24 +424,35 @@ int main(void) {
         u.err=check_session(&u.io);
     }
     log_file_result(&log, "GUARD_CHECK", u.err, u.io);
-#else
-    u.launch = 3;
-    bool bound = false;
-#endif
-
 #ifndef CROPAD_PAF
-    if(video(&log,&u)<0)return 1;
-#ifdef LAUNCHER
+    // Let native.self present the first frame. Even one Classic buffer
+    // queued for the next vblank is visible while PAF initializes.
     SceCtrlData boot={0};
     bool force=sceCtrlPeekBufferPositive(0,&boot,1)>0 && (boot.buttons&SCE_CTRL_LTRIGGER);
     if(try_native(&u.prefs,u.err!=0,force,store_prefs,&u.record_error)){
         log_before(&log,"PAF_EXEC");
         int exec_rc=sceAppMgrLoadExec(NATIVE_SELF,NULL,NULL);
+        if(exec_rc==0)return 0;
         log_after(&log,"PAF_EXEC_RETURN",exec_rc,0);
         u.prefs.item[THEME]=CLASSIC_THEME;
         if(!store_prefs(u.prefs))u.record_error=true;
     }
 #endif
+#else
+    u.launch = 3;
+    bool bound = false;
+#endif
+
+    LabelBank bank;
+    load_labels(&bank);
+    select_game(&u.labels,&bank);
+    bool labels_dirty=false, touched=false;
+    PC saved=load_pc();
+    u.saved=valid_pc(saved)&&saved.profile==u.prefs.ds;
+    Hold clear_host={0};
+    bool clearing=false;
+#ifndef CROPAD_PAF
+    if(video(&log,&u)<0)return 1;
 #endif
     SceKernelSystemSwVersion sw = {.size = sizeof sw};
     log_before(&log, "APP_FIRMWARE");

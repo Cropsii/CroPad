@@ -78,6 +78,8 @@ The project owner has tested pairing and reconnecting on one modified Vita runni
 4. Open the VPK in VitaShell and confirm installation. You can install over a previous version. CroPad needs no separate kernel plugin or taiHEN configuration changes.
 5. Launch CroPad from LiveArea. If you see **Previous session interrupted**, follow the [recovery steps](#troubleshooting).
 
+**Kernel module.** CroPad leaves the firmware and `config.txt` unchanged. The first connection attempt with **START** loads the module into RAM. A clean exit with **SELECT + START** removes the Bluetooth hook. The module stays idle in memory until reboot and CroPad can reuse it. Keep `cropadbt141.skprx` out of the boot configuration.
+
 **Language.** New installations start in English. Select **Language / Язык** at the bottom of the list and press **×**. In Classic, pressing **↑** once from the first row jumps there. Settings files from before v1.5.0 open in Russian.
 
 ## First connection on Windows
@@ -142,7 +144,7 @@ CroPad saves changes when you connect, disconnect or exit normally. After editin
 | `CroPad.cfg` | Controls, language, display and controller profile |
 | `CroPad.labels` | Six games, their labels and icons, the active slot and L/R layouts |
 | `CroPad.host` | **Keep private.** Contains your PC's Bluetooth address. |
-| `CroPad-1.9.8.log` | Diagnostics. The fallback folder is `uma0:data/`. |
+| `CroPad-1.9.9.log` | Diagnostics. The fallback folder is `uma0:data/`. |
 
 When reporting a problem, include your firmware, profile and steps to reproduce it. Remove personal information from any logs you share.
 
