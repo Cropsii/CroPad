@@ -4,7 +4,7 @@ Use your **PS Vita as a Bluetooth gamepad for Windows**. CroPad uses the Vita's 
 
 **[Download CroPad.vpk](https://github.com/Cropsii/CroPad/releases/latest/download/CroPad.vpk)** · [Release notes](https://github.com/Cropsii/CroPad/releases/latest) · [SHA256SUMS](https://github.com/Cropsii/CroPad/releases/latest/download/SHA256SUMS) · [Русский](README.ru.md)
 
-[Installation](#installation) · [Pair with Windows](#first-connection-on-windows) · [Game labels](#game-labels) · [Controls](#controls) · [Troubleshooting](#troubleshooting) · [Building](#building)
+[Installation](#installation) · [Pair with Windows](#first-connection-on-windows) · [Vita theme](#vita-theme) · [Game labels](#game-labels) · [Controls](#controls) · [Troubleshooting](#troubleshooting) · [Building](#building)
 
 **Requires a modified PS Vita running actual firmware 3.65**, HENkaku/taiHEN and VitaShell. CroPad uses an experimental kernel module. Save your progress before connecting because Bluetooth failures and system crashes are possible.
 
@@ -14,11 +14,15 @@ Use your **PS Vita as a Bluetooth gamepad for Windows**. CroPad uses the Vita's 
 
 *Screenshots show Classic with simulated input.*
 
-Test build 1.9.7 starts in Classic. Select **Theme → Vita** and reopen the app. CroPad saves the theme automatically once the menu appears. Hold **L** at launch to force Classic.
+## Vita theme
 
-In the Vita theme, all ten rows stay visible. Tap a control on the diagram or a row to select it. Tap the selected row to change the value or edit a label. Tap ↑ or ↓ to move one row, or hold to repeat. Holding ↓ stops at **Profiles**. Press **×** to open it, or use **○** from any settings row.
+New installations start in Classic. Select **Theme → Vita**, hold **SELECT + START** to exit, then reopen CroPad. Hold **L** at launch to switch back to Classic.
 
-In the Vita theme, tap **SELECT Color** in the top right or release **SELECT** on the settings screen. Preview the 12 wave colors with the D-pad or touchscreen. Try moving a stick or dragging a finger across the preview. **□** freezes or resumes the waves, **×** applies the choice and **○** cancels. CroPad saves the color and motion setting with the other preferences on connect or normal exit. The animation stops during gameplay and screen blanking.
+![Animated waves from the Vita theme](docs/images/waves.gif)
+
+**Color and motion.** In settings, press and release **SELECT** or tap **SELECT Color** in the top right. Pick [one of 12 colors](docs/images/wave-colors.png). Move a stick or drag a finger across the screen to see the waves react. **□** pauses or resumes the animation, **×** applies your choice and **○** cancels. The waves pause during gameplay and while the screen is blank.
+
+**Navigation.** Tap a control on the diagram or a row in the list to select it. Tap the selected row to change the value or edit a label. Hold **↓** to move down to **Profiles** and press **×** to open it. You can also press **○** from any settings row.
 
 ## Features
 
@@ -54,13 +58,13 @@ Choose the game manually. Typing a caption leaves the mapping unchanged. To edit
 
 ### 144 icons
 
-Press **○** in settings and select a game with **L / R**. Tap the icon column next to a button, or highlight the button and press **Left / Right**. Inside the grid, **L / R** switch between Shooting, Melee, Abilities, Movement, Inventory and Commands.
+Press **○** in settings, pick a game with **L / R**, highlight a button and press **←** or **→**. You can also tap **Icon** in the Vita theme or tap the icon column in Classic.
 
-Tap an icon to apply it or preview with the D-pad and confirm with **×**. **○** cancels. **□** inside the grid removes only the icon and keeps the text. [See the full collection](docs/images/library.png).
+Use **L / R** to browse six categories. Tap an icon or choose one with the D-pad and press **×**. **○** cancels. **□** inside the grid removes only the icon and keeps the text. [See all 144 icons](docs/images/library.png).
 
 ![Choosing a rifle icon for the right trigger with the Vita diagram visible](docs/images/icons.png)
 
-**Typing.** CroPad has its own on-screen keyboard. Tap letters or use the D-pad and **×**. **L** changes case, **R** switches between English and Russian, and **□** deletes one character. Press **START** to accept up to 12 characters or **○** to cancel. You can use text, an icon or both.
+**Typing.** Select a game name or button and press **×**. The Vita theme opens the system keyboard. In Classic, tap letters or use the D-pad and **×**. On the Classic keyboard, **L** changes case, **R** switches languages and **□** deletes a character. Both themes support up to 12 characters in English or Russian. **START** saves the text and **○** cancels.
 
 ## Compatibility
 
@@ -74,7 +78,7 @@ The project owner has tested pairing and reconnecting on one modified Vita runni
 4. Open the VPK in VitaShell and confirm installation. You can install over a previous version. CroPad needs no separate kernel plugin or taiHEN configuration changes.
 5. Launch CroPad from LiveArea. If you see **Previous session interrupted**, follow the [recovery steps](#troubleshooting).
 
-**Language.** New installations start in English. From the first settings row, press Up once to reach **Language / Язык**. Press Left, Right or **×** to switch immediately. Settings files from before v1.5.0 open in Russian.
+**Language.** New installations start in English. Select **Language / Язык** at the bottom of the list and press **×**. In Classic, pressing **↑** once from the first row jumps there. Settings files from before v1.5.0 open in Russian.
 
 ## First connection on Windows
 
