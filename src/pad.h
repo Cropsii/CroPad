@@ -11,8 +11,8 @@ typedef uint32_t u32;
 enum { POLL = 1, OPEN, ARM, END, REPORTS, LASTERR, SCANRC, COUNTS, BT_NID, PEER, IDLE, ABI, INIT_RUN, INIT_RESULT, INIT_DETAIL, ROUTE, FIRST_PSM, REMAINING, RETURNS,
        TARGET, SAVED_STATE, ADDR_LO, ADDR_HI, ADDR2_LO, ADDR2_HI, DIAL_STATUS, DIAL_CODE, RESUME_PC, TX_BUSY_COUNT, TX_RECOVERED, CHANNEL_RETRIES };
 enum { PC_DISCONNECT=DS_STATUS+1, MEDIA_REFUSALS };
-enum { END_CHANNELS, END_PC };
-enum { D_IDLE, D_START, D_ACL, D_ECHO, D_CTRL, D_INTR, D_READY, D_FAILED };
+enum { END_CHANNELS, END_PC, END_RECONNECT };
+enum { D_IDLE, D_START, D_ACL, D_ECHO, D_CTRL, D_INTR, D_READY, D_FAILED, D_HOST, D_RETRY };
 enum { DIAL_SEC=22 };
 enum {
     DISC = 1,
@@ -78,14 +78,13 @@ static inline Packet packet(u32 b, u32 a) {
 }
 static inline Packet neutral(void) { return packet(8u << 16, CENTER); }
 typedef struct {
-    u16 peer, mtu;
+    u16 peer, mtu, refused;
     u8 id, in, out, requested;
 } Channel;
 typedef struct {
     Channel ch[3];
     bool armed, suspended, queried, unplugged;
     u8 next_id, idle;
-    u16 refused;
     Packet input;
     bool ds;
     Ds4State proto;

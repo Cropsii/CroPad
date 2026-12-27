@@ -13,7 +13,7 @@ static void reject(u32 now){
     u8 id=pad.ch[1].requested;
     assert(id);
     feed((u8[]){3,id,8,0,0,0,0x79,0,4,0,0,0},12);
-    assert(pad.refused==4);
+    assert(pad.ch[1].refused==4);
     tick(now,0);
 }
 int main(void){

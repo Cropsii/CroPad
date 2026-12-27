@@ -127,6 +127,7 @@ To forget the saved PC, hold **△** for 1.5 seconds in settings before connecti
 | Previous session interrupted | After a crash, restart your Vita first. Hold **× for 2 seconds** on the warning screen, then press **START** in settings. This keeps your settings and saved PC. No need to open a log or delete files. |
 | Installation fails | Download the VPK again, check [SHA256SUMS](https://github.com/Cropsii/CroPad/releases/latest/download/SHA256SUMS) and transfer the intact file. |
 | Windows only lists a network device | Skip PAN. Start a new search, confirm with **×** when ready and check `joy.cpl`. |
+| Windows shows a connection but DS4 is not ready | Let CroPad retry automatically. If **Reconnect Vita** appears, press **×** to restart the Bluetooth link between this Vita and the saved PC. This can briefly interrupt their audio connection. Pairing is preserved. **□** starts a new search without requesting a disconnect. |
 | Reconnect fails after switching HID / DS4 | Try the saved profile first. If needed, remove the old Vita pairing in Windows and pair again. |
 | Input lags or Bluetooth stalls | Try 250 or 125 Hz and reduce interference. The displayed rate measures reads on the Vita. End-to-end latency depends on the rest of the connection too. |
 | Black display | Tap **SELECT + START** to wake. CroPad now draws a black frame and keeps the display powered so the controls stay active. |
@@ -141,7 +142,7 @@ CroPad saves changes when you connect, disconnect or exit normally. After editin
 | `CroPad.cfg` | Controls, language, display and controller profile |
 | `CroPad.labels` | Six games, their labels and icons, the active slot and L/R layouts |
 | `CroPad.host` | **Keep private.** Contains your PC's Bluetooth address. |
-| `CroPad-1.9.7.log` | Diagnostics. The fallback folder is `uma0:data/`. |
+| `CroPad-1.9.8.log` | Diagnostics. The fallback folder is `uma0:data/`. |
 
 When reporting a problem, include your firmware, profile and steps to reproduce it. Remove personal information from any logs you share.
 

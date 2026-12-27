@@ -132,6 +132,16 @@ int main(int argc,char **argv){
         for(int i=0;i<ICON_PAGES;i++){u.labels.cursor=i*ICON_PAGE;CHECK(ICONS);}
         u.labels.picking=false;u.labels.typing=true;u.labels.draft=u.labels.game.name;CHECK(TEXT);
         u.labels.open=false;u.launch=0;u.remaining=32;CHECK(LINK);
+        if(!record){
+            u.st=LINK|RETURNING;u.saved=u.rejoin=true;u.prefs.ds=1;
+            u.dial=D_HOST;CHECK(LINK);
+            assert(strstr(captions[W_message1],"Bluetooth") && strstr(captions[W_message2],"DS4"));
+            u.dial=D_RETRY;CHECK(LINK);
+            assert(strstr(captions[W_message2],ru ? "автоматически" : "automatically"));
+            u.dial=D_FAILED;u.dial_code=4;CHECK(LINK);
+            assert(strstr(captions[W_message3],ru ? "Переподключить Vita" : "Reconnect Vita"));
+            u.dial=D_IDLE;u.dial_code=0;u.saved=u.rejoin=false;
+        }
         u.st=LIVE;u.prefs.ds=1;CHECK(PLAY);
         u.prefs.ds=0;CHECK(PLAY);
         u.err=LOCK_HELD;u.launch=1;CHECK(LINK);

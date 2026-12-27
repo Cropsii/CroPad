@@ -88,6 +88,8 @@ test: build/widgets.inc tests/test.c src/pad.h $(CORE) src/record.inc | build
 	ASAN_OPTIONS=detect_leaks=0 ./build/remember
 	$(HOST_CC) -std=c11 -O1 -g $(HOST_SAN) -DDS_SIM -Isrc $(CORE) tests/remember.c -o build/remember-ds
 	ASAN_OPTIONS=detect_leaks=0 ./build/remember-ds
+	$(HOST_CC) -std=c11 -O1 -g $(HOST_SAN) -Isrc $(CORE) tests/reconnect.c -o build/reconnect
+	for scenario in 0 1 2 3 4 5 6 7; do ASAN_OPTIONS=detect_leaks=0 ./build/reconnect $$scenario || exit 1; done
 	$(HOST_CC) -std=c11 -O1 -g $(HOST_SAN) -Isrc $(CORE) tests/ds.c -o build/ds
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/wire.py
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc tests/rates.c -o build/rates

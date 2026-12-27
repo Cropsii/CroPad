@@ -27,7 +27,7 @@ static int (*write_l2)(void *, int, const char *, const void *, int);
 static void *bt_state;
 static _Atomic u32 nid;
 static tai_hook_ref_t ref;
-enum { STOPPED, RUNNING, INITIALIZING, STOPPING, STOPPING_PC, CLEANUP_FAILED };
+enum { STOPPED, RUNNING, INITIALIZING, STOPPING, STOPPING_PC, STOPPING_RECONNECT, CLEANUP_FAILED };
 static SceUID hook = -1;
 static _Atomic int active, scan_rc, cb_status, session_error, quit;
 static _Atomic u32 heartbeat;
@@ -43,6 +43,8 @@ static bool selected_ds;
 typedef struct {
     int phase,code;
     bool fresh,once;
+    u32 since,delay;
+    u8 retries[3];
 } Dial;
 static Dial dial;
 static PC last_good;
@@ -68,7 +70,6 @@ static _Atomic unsigned remaining, returns, final_flags;
 typedef struct { u32 start,at,delay,recovered; bool cooling; } Pressure;
 static Pressure flow;
 static unsigned tx_busy_count,tx_recovered,channel_retries;
-static u32 retry_at,retry_wait;
 static bool congested(int rc,u32 now){
     if((u32)rc<0x802f0b02u || (u32)rc>0x802f0b04u)return false;
     ++tx_busy_count;
@@ -86,7 +87,6 @@ static void recovered_tx(u32 now){
 }
 static void invalidate_input(void) {
     flow=(Pressure){0};
-    retry_wait=0;
     staged_mask=0;
     pad.extra=pad.previous_extra=staged=idle_ds();
     service_us = interval_us(POLL_IDLE);
@@ -362,6 +362,57 @@ static bool events(void) {
     }
     return true;
 }
+
+// Give a saved Windows DS4 host a head start, including when its Bluetooth
+// link predates CroPad. Never wait for the timer if the host opens the channel.
+enum { DS4_PAGE_US=800000, DS4_CONTROL_US=900000, DS4_INPUT_US=350000 };
+static void open_saved_channels(void *conn,u32 now) {
+    static const u32 backoff[]={750000u,2000000u,4000000u};
+    int flags=state(&pad);
+    int i=!(flags&CONTROL) ? 1 : !(flags&INTERRUPT) ? 2 : 0;
+    int phase=i==1 ? D_CTRL : i==2 ? D_INTR : D_READY;
+    if(dial.phase!=phase){
+        dial.phase=phase;
+        dial.since=now;
+        dial.delay=!selected_ds || !i ? 0 : i==1 ? DS4_CONTROL_US : DS4_INPUT_US;
+    }
+    if(!i)return;
+    Channel *ch=&pad.ch[i];
+    if(ch->peer || ch->requested){
+        dial.delay=0;
+        return;
+    }
+    if(ch->refused){
+        // Result 4 is transient. A control-channel retry must not consume
+        // the interrupt channel's budget. The overall dial deadline still applies.
+        if(ch->refused!=4 || dial.retries[i]>=(selected_ds ? 3 : 2)){
+            fail_dial(ch->refused);
+            return;
+        }
+        ch->refused=0;
+        dial.since=now;
+        dial.delay=backoff[dial.retries[i]++];
+    }
+    if(now-dial.since<dial.delay)return;
+    if(dial.retries[i])++channel_retries;
+    dial.delay=0;
+    int rc=request_hid(&pad,conn,wire,i);
+    if(rc<0)fail_dial(rc);
+}
+
+static int dial_status(void) {
+    if(dial.once && dial.delay && (dial.phase==D_CTRL || dial.phase==D_INTR))
+        return dial.retries[dial.phase==D_CTRL ? 1 : 2] ? D_RETRY : D_HOST;
+    return dial.phase;
+}
+
+static bool busy_saved_ds4(void) {
+    return selected_ds && dial.phase==D_FAILED && dial.code==4 && dial.fresh &&
+           previous.set && previous.waiting && previous_allows(peer_a,peer_b) &&
+           linked && !pad.armed && !pad.suspended && !removed && !final_flags &&
+           (state(&pad)&(CONTROL|INTERRUPT))!=(CONTROL|INTERRUPT);
+}
+
 static void tick(u32 now, int stopping) {
     if (!take()) return;
     if (peer_tag && !linked && !stopping && (int32_t)(now-request_time)>5000000) {
@@ -464,24 +515,8 @@ static void tick(u32 now, int stopping) {
     if(!stopping && pending && !pad.armed)recovered_tx(now);
     pending=0;
     if(!stopping && dial.once && previous.waiting && linked &&
-       previous_allows(peer_a,peer_b) && !pad.armed && !pad.suspended){
-        if(pad.refused==4 && channel_retries<2){
-            pad.refused=0;
-            retry_at=now;
-            retry_wait=channel_retries++ ? 2000000u : 750000u;
-        }
-        if(pad.refused)fail_dial((int)pad.refused);
-        else {
-            int flags=state(&pad);
-            int i=!(flags&CONTROL)?1:!(flags&INTERRUPT)?2:0;
-            dial.phase=i==1?D_CTRL:i==2?D_INTR:D_READY;
-            if(i && !pad.ch[i].peer && !pad.ch[i].requested && now-retry_at>=retry_wait){
-                retry_wait=0;
-                int rc=request_hid(&pad,conn,wire,i);
-                if(rc<0)fail_dial(rc);
-            }
-        }
-    }
+       previous_allows(peer_a,peer_b) && !pad.armed && !pad.suspended)
+        open_saved_channels(conn,now);
     if (!stopping && enable && !pad.suspended &&
         (state(&pad) & (CONTROL | INTERRUPT)) == (CONTROL | INTERRUPT)) {
         previous.set=true;
@@ -535,6 +570,10 @@ static void tick(u32 now, int stopping) {
         // The locked lookup above must still match this confirmed session.
         // An app-supplied address or a scan match alone is insufficient.
         if (active==STOPPING_PC && confirmed_pc()) release=last_good;
+        // Explicit X after repeated DS4 refusals only. Require a fresh,
+        // verified route to the exact saved PC even on this failed attempt.
+        else if(active==STOPPING_RECONNECT && busy_saved_ds4())
+            release=(PC){peer_a,peer_b,selected_ds};
         else if (previous.set && !final_flags) remember(peer_a,peer_b);
         for (int i = 2; i >= 0; i--) {
             u16 id = pad.ch[i].peer;
@@ -593,7 +632,7 @@ static void service(u32 now) {
     bool page=false;
     u32 page_a=0,page_b=0;
     if(dial.once && previous.waiting && !linked && !dial.fresh &&
-       dial.phase==D_START && polled && elapsed>=150000u){
+       dial.phase==D_START && polled && elapsed>=(selected_ds ? DS4_PAGE_US : 150000u)){
         dial.phase=D_ACL;
         page=true;page_a=previous.a;page_b=previous.b;
     }
@@ -774,7 +813,7 @@ static int worker(SceSize size, void *arg) {
         } else if (phase == RUNNING) {
             service(now);
         }
-        if (active == STOPPING || active == STOPPING_PC) {
+        if (active == STOPPING || active == STOPPING_PC || active == STOPPING_RECONNECT) {
             if (hook >= 0 && !deferred.id)
                 tick(now, 1);
             int rc = detach_bt();
@@ -824,7 +863,8 @@ static int dispatch(int op, u32 b, u32 a) {
     if (op == END) {
         int phase = active;
         while (phase == RUNNING || phase == INITIALIZING) {
-            int stop=phase==RUNNING && b==END_PC ? STOPPING_PC : STOPPING;
+            int stop=phase!=RUNNING ? STOPPING : b==END_PC ? STOPPING_PC :
+                     b==END_RECONNECT ? STOPPING_RECONNECT : STOPPING;
             if (atomic_compare_exchange_weak(&active, &phase, stop))
                 break;
         }
@@ -854,7 +894,7 @@ static int dispatch(int op, u32 b, u32 a) {
         drop();return rc;
     }
     if(op==DIAL_STATUS || op==DIAL_CODE){
-        int rc=op==DIAL_STATUS?dial.phase:dial.code;
+        int rc=op==DIAL_STATUS?dial_status():dial.code;
         drop();return rc;
     }
     if(op>=SAVED_STATE && op<=ADDR2_HI){
@@ -892,7 +932,7 @@ static int dispatch(int op, u32 b, u32 a) {
             final_flags=returns=0;
             disconnect_result=1; // No confirmed PC released.
             media_refusals=0;
-            tx_busy_count=tx_recovered=channel_retries=retry_wait=0;
+            tx_busy_count=tx_recovered=channel_retries=0;
             flow=(Pressure){0};
             dial=(Dial){0};last_good=(PC){0};removed=false;
             selected_ds=b==1;

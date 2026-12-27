@@ -412,10 +412,15 @@ static const char *dial_error(bool ru, u32 rc) {
     if (rc == 0x802f0203u)
         return tr(ru,"The system blocked the connection to this PC.","Система не разрешила подключение к этому ПК.");
     if (rc == 4)
-        return tr(ru,"Channel busy. Wait a moment and press X.","Канал занят. Подожди и нажми X.");
+        return tr(ru,"PC could not open a gamepad channel.","ПК не смог открыть канал геймпада.");
     if (rc > 0 && rc < 65536)
         return tr(ru,"PC refused the gamepad channel. Check the profile.","ПК отклонил канал геймпада. Проверь профиль.");
     return tr(ru,"Turn on Bluetooth on your PC and press X to retry.","Включи Bluetooth на ПК и нажми X для повтора.");
+}
+static bool can_reconnect_ds4(const UI *u) {
+    return u->prefs.ds && u->saved && u->rejoin && !u->ready &&
+        (u->st&LINK) && !(u->st&(LIVE|PAUSED|EXPIRED|UNPLUGGED)) &&
+        u->dial==D_FAILED && u->dial_code==4;
 }
 typedef struct {
     const char *heading,*hint;
@@ -449,9 +454,17 @@ static ConnectionInfo describe_connection(UI u) {
     } else if (u.launch) {
         heading = tr(ru,"Starting Bluetooth","Запуск Bluetooth");
         hint = tr(ru,"This may take a few seconds","Подожди несколько секунд");
+    } else if (can_reconnect_ds4(&u)) {
+        icon = -1;
+        heading = tr(ru,"Bluetooth connected","Bluetooth подключён");
+        hint = tr(ru,"DS4 is not ready. Reconnect this Vita to your PC.",
+                     "DS4 не готов. Переподключи Vita к ПК.");
+        sub = tr(ru,"X   Reconnect Vita","X   Переподключить Vita");
     } else if (!u.ready && (failed || (retry && u.rejoin))) {
         icon = -1;
-        heading = tr(ru,"Could not reach PC","Нет связи с ПК");
+        heading = u.st&LINK ? tr(ru,"Bluetooth connected","Bluetooth подключён") :
+                  u.dial_code==4 ? tr(ru,"Gamepad not ready","Геймпад не готов") :
+                  tr(ru,"Could not reach PC","Нет связи с ПК");
         hint = dial_error(ru,(u32)u.dial_code);
         snprintf(code,sizeof code,tr(ru,"X   Retry      /      %08X","X   Повторить      /      %08X"),
                  (unsigned)u.dial_code);
@@ -476,8 +489,10 @@ static ConnectionInfo describe_connection(UI u) {
             tr(ru,"Press X to remember this PC and play","Нажми X, чтобы запомнить ПК и начать игру");
         sub = tr(ru,"Only confirm your own device","Подтверждай только своё устройство");
     } else if (u.rejoin) {
-        heading = tr(ru,"My PC","Мой ПК");
-        hint = u.dial == D_ECHO ? tr(ru,"Checking the connection","Проверяю соединение с ПК") :
+        heading = u.st&LINK ? tr(ru,"Bluetooth connected","Bluetooth подключён") : tr(ru,"My PC","Мой ПК");
+        hint = u.dial == D_HOST ? tr(ru,"Waiting for the PC to connect to DS4","Жду, пока ПК подключит DS4") :
+            u.dial == D_RETRY ? tr(ru,"Gamepad channel busy. Retrying automatically.","Канал занят. Повторяю автоматически.") :
+            u.dial == D_ECHO ? tr(ru,"Checking the connection","Проверяю соединение с ПК") :
             u.dial == D_CTRL ? tr(ru,"Opening control channel","Открываю канал управления") :
             u.dial == D_INTR ? tr(ru,"Opening input channel","Открываю канал ввода") :
             tr(ru,"Connecting to saved PC","Подключаюсь к сохранённому ПК");

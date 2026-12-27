@@ -202,9 +202,9 @@ log_error:
     return STORAGE_ERROR;
 }
 
-static int stop_bluetooth(StartupLog *log,bool release_pc) {
+static int stop_bluetooth(StartupLog *log,int mode) {
     log_before(log, "DRIVER_END");
-    int rc = cro141Call(END,release_pc ? END_PC : END_CHANNELS,0);
+    int rc = cro141Call(END,mode,0);
     log_after(log, "DRIVER_END", rc, 0);
     log_before(log, "DRIVER_IDLE");
     for (int i = 0; i < 200; ++i) {
@@ -217,8 +217,9 @@ static int stop_bluetooth(StartupLog *log,bool release_pc) {
         rc = -117;
     if (log_after(log, "DRIVER_IDLE", rc, rc < 0 ? (unsigned)get(LASTERR) : 0) < 0 && rc == 1)
         return STORAGE_ERROR;
-    if (rc==1 && release_pc)
-        log_after(log,"PC_DISCONNECT",get(PC_DISCONNECT),(unsigned)get(MEDIA_REFUSALS));
+    if (rc==1 && mode!=END_CHANNELS)
+        log_after(log,mode==END_RECONNECT ? "PC_RECONNECT" : "PC_DISCONNECT",
+                  get(PC_DISCONNECT),(unsigned)get(MEDIA_REFUSALS));
     return rc == 1 ? 0 : rc;
 }
 static int release_guard(StartupLog *log,UI *u) {
@@ -734,7 +735,8 @@ int main(void) {
         // Never install a second callback over a running or stopping one.
         if(cancel||(restart&&!u.launch)){
             u.menu=false;
-            u.err=stop_bluetooth(&log,cancel);
+            int mode=cancel ? END_PC : !new_search && can_reconnect_ds4(&u) ? END_RECONNECT : END_CHANNELS;
+            u.err=stop_bluetooth(&log,mode);
             save_window(&log);
             if(!u.err){
                 bool wrote=finish_pc(&log,&saved,u.prefs.ds);
@@ -782,7 +784,7 @@ int main(void) {
             shortcut=(Shortcut){0};
             paint=0;
             if(u.err){
-                int stopped=stop_bluetooth(&log,false);
+                int stopped=stop_bluetooth(&log,END_CHANNELS);
                 if(stopped<0)u.err=stopped;
                 else {
                     session_started=false;
@@ -984,7 +986,7 @@ int main(void) {
     if (bound) {
         int final_tx=get(REPORTS);
         if(final_tx>0 && (unsigned)final_tx>max_tx)max_tx=final_tx;
-        rc = session_started ? stop_bluetooth(&log,true) : 0;
+        rc = session_started ? stop_bluetooth(&log,END_PC) : 0;
         // Persist after the worker stops. No disk sync on the input path.
         if (session_started) {
             save_window(&log);

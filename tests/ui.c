@@ -77,6 +77,28 @@ static void check_language(int lang) {
     for (int i=0;i<20;i++) erase_key(&u.labels);
     assert(!caption_length(&u.labels.draft));
     u.labels.open=u.menu=false;
+    u.st=LINK|RETURNING;
+    u.saved=u.rejoin=true;
+    u.remaining=12;
+    for(int phase=D_HOST;phase<=D_RETRY;phase++){
+        u.dial=phase;
+        ConnectionInfo info=describe_connection(u);
+        assert(!info.icon && info.total==DIAL_SEC && info.left==12);
+        assert(strstr(info.heading,"Bluetooth") && width(body,info.hint)<900);
+        assert(!can_reconnect_ds4(&u));
+        draw(u);
+    }
+    u.dial=D_FAILED;u.dial_code=4;
+    ConnectionInfo busy=describe_connection(u);
+    assert(can_reconnect_ds4(&u) && strstr(busy.sub,"Vita"));
+    assert(width(body,busy.hint)<900 && width(body,busy.sub)<900);
+    draw(u);
+    u.prefs.ds=0;
+    assert(!can_reconnect_ds4(&u));
+    u.prefs.ds=1;u.ready=1;
+    assert(!can_reconnect_ds4(&u));
+    u.ready=0;u.st|=EXPIRED;
+    assert(!can_reconnect_ds4(&u));
     u.st = RETURNING;
     u.rejoin = true;
     u.dial = D_FAILED;

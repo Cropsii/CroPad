@@ -70,7 +70,7 @@ static void join(void){
     assert(linked&&(route&EMPTY_OK)&&!pad.armed&&!pending);
 }
 static void finish_stop(void){
-    if(active==STOPPING || active==STOPPING_PC){
+    if(active==STOPPING || active==STOPPING_PC || active==STOPPING_RECONNECT){
         if(!deferred.id)tick(clock_us,1);
         scanning=0;clear_previous();
         deferred=(SceBtEvent){0};forget();active=STOPPED;

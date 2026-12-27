@@ -5,6 +5,13 @@ static int pass, sent_at_start;
 static int sceTouchPeek(int port,SceTouchData *t,int n){return 1;}
 static void response(int i){
     Channel *ch=&pad.ch[i];
+    if(selected_ds){
+        assert(dial_status()==D_HOST && !ch->requested);
+        us+=(i==1 ? DS4_CONTROL_US : DS4_INPUT_US)-1;
+        heartbeat=clock_us=us;service(clock_us);
+        assert(!ch->requested);
+        heartbeat=clock_us=++us;service(clock_us);
+    }
     u8 id=ch->requested;
     assert(id && !ch->peer && !pad.armed && sent_count==sent_at_start);
     if(i==1)assert(!pad.ch[2].requested);
@@ -51,7 +58,8 @@ static int sceCtrlPeekBufferPositive(int port,SceCtrlData *c,int n){
         assert(dispatch(RESUME_PC,generation,0)==-10);
         assert(dispatch(TARGET,987,0x45)==-10);
     }
-    if(frame==48){
+    const int attempt=selected_ds ? 212 : 48;
+    if(frame==attempt){
         assert(dial_calls==pass && last_a==123 && last_b==0x45 && !scanning);
         if(pass==1){
             assert(!linked && !echo.target);
@@ -98,21 +106,21 @@ static int sceCtrlPeekBufferPositive(int port,SceCtrlData *c,int n){
             assert(active==STOPPED&&!scanning);
         }
     }
-    if(frame==52){
+    if(frame==attempt+4){
         if(pass<=2){
             assert(pad.armed && sent_count>sent_at_start && !dial.once);
             assert(dispatch(RESUME_PC,generation,0)==-10);
             c->buttons=SCE_CTRL_CROSS;
         }else if(pass==3)assert(scanning&&!previous.set);
     }
-    if(frame==53 && pass<=2){
+    if(frame==attempt+5 && pass<=2){
 #ifdef DS_SIM
         assert(ds_len==11&&ds_wire[6]==0x28);
 #else
         assert(last_report.v[2]==1);
 #endif
     }
-    if(frame>=58)c->buttons=9;
+    if(frame>=attempt+10)c->buttons=9;
     return 1;
 }
 int main(void){

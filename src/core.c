@@ -122,8 +122,8 @@ static void signal_rx(Pad *p, void *ctx, Send send, const u8 *d, int n) {
         unsigned result=le(d+8),peer=le(d+4);
         if(result==1)return; // Pending: await the final response with this identifier.
         ch->requested=0;
-        if(result || peer<64 || le(d+10)){p->refused=result?result:0xffff;return;}
-        for(int j=0;j<3;j++)if(p->ch[j].peer==peer){p->refused=0xffff;return;}
+        if(result || peer<64 || le(d+10)){ch->refused=result?result:0xffff;return;}
+        for(int j=0;j<3;j++)if(p->ch[j].peer==peer){ch->refused=0xffff;return;}
         *ch=(Channel){.peer=peer,.mtu=672};
         p->accepted++;
         request_config(p,ctx,send,index);
@@ -142,6 +142,8 @@ static void signal_rx(Pad *p, void *ctx, Send send, const u8 *d, int n) {
                 return;
             }
         }
+        // A crossed incoming request supersedes only this channel's
+        // outstanding request and any refusal queued for the worker.
         if (!c->peer)
             *c = (Channel){.peer = peer, .mtu = 672};
         put(r + 4, BASE + i);
