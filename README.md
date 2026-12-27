@@ -14,9 +14,11 @@ Use your **PS Vita as a Bluetooth gamepad for Windows**. CroPad uses the Vita's 
 
 *Screenshots show Classic with simulated input.*
 
-Test build 1.9.3 starts in Classic. To try the native UI, select **Theme → Test Vita** and reopen the app. Press **X** within 12 seconds to confirm the visible menu. Without confirmation CroPad returns to Classic. Hold **L** at launch to force Classic.
+Test build 1.9.4 starts in Classic. To try the native UI, select **Theme → Test Vita** and reopen the app. Press **X** within 12 seconds to confirm the visible menu. Without confirmation CroPad returns to Classic. Hold **L** at launch to force Classic.
 
 In the Vita theme, all ten rows stay visible. Tap a control on the diagram or a row to select it. Tap the selected row to change the value or edit a label. Tap ↑ or ↓ to move one row, or hold to repeat. Holding ↓ stops at **Profiles**. Press **×** to open it, or use **○** from any settings row.
+
+In the Vita theme, tap **Color** or release **SELECT** on the settings screen. Preview the 12 wave colors with the D-pad or touchscreen. Try moving a stick or dragging a finger across the preview. **□** freezes or resumes the waves, **×** applies the choice and **○** cancels. CroPad saves the color and motion setting with the other preferences on connect or normal exit. The animation stops during gameplay and screen blanking.
 
 ## Features
 
@@ -134,7 +136,7 @@ CroPad saves changes when you connect, disconnect or exit normally. After editin
 | `CroPad.cfg` | Controls, language, display and controller profile |
 | `CroPad.labels` | Six games, their labels and icons, the active slot and L/R layouts |
 | `CroPad.host` | **Keep private.** Contains your PC's Bluetooth address. |
-| `CroPad-1.9.3.log` | Diagnostics. The fallback folder is `uma0:data/`. |
+| `CroPad-1.9.4.log` | Diagnostics. The fallback folder is `uma0:data/`. |
 
 When reporting a problem, include your firmware, profile and steps to reproduce it. Remove personal information from any logs you share.
 

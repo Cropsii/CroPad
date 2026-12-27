@@ -40,15 +40,76 @@ void native_row(int i,const char *key,const char *val){
     if(record)printf("row %d %s %s\n",i,key,val);
 }
 void native_list(int n,int i){assert(i>=-1 && i<n && n<=MAX_ROWS);assert((i==-1)==!!profiles);if(record)printf("focus %d %d\n",n,i);}
+static void save_wave(const Wave *w) {
+    wave_paint(w,WAVE_WIDTH,WAVE_HEIGHT);
+    for(int y=0;y<WAVE_HEIGHT;y++)
+        assert(fwrite(screen[y],4,WAVE_WIDTH,stdout)==WAVE_WIDTH);
+}
+
+static void preview(void) {
+    UI u={.prefs=defaults,.a=CENTER,.b=8u<<16};
+    Wave w={0};
+    for(int frame=0;frame<180;frame++){
+        u.a=frame>=35 && frame<64 ? STICKS(212,62,128,128) : CENTER;
+        u.wave_x=frame>=88 && frame<130 ? (frame-88)*16+120 : 0;
+        u.wave_y=u.wave_x ? 92 : 0;
+        u.b=(8u<<16)|(frame==146 ? 1 : 0);
+        assert(wave_step(&w,wave_input(&u,PAGE_SETTINGS),frame*WAVE_PERIOD));
+        if(!(frame%2))save_wave(&w);
+    }
+    for(int i=0;i<WAVE_COLORS;i++){
+        w=(Wave){0};
+        u.prefs.wave=i;
+        assert(wave_step(&w,wave_input(&u,PAGE_SETTINGS),0));
+        save_wave(&w);
+    }
+}
+
+static void test_waves(void) {
+    UI u={.a=CENTER,.b=8u<<16,.prefs=defaults};
+    Wave w={0};
+    WaveInput in=wave_input(&u,PAGE_SETTINGS);
+    u32 start=UINT32_MAX-400;
+    assert(wave_step(&w,in,start));
+    assert(!wave_step(&w,in,start+1000u));
+    assert(wave_step(&w,in,start+WAVE_PERIOD) && w.phase[0]>0);
+    Wave idle=w;
+    in.axes=STICKS(255,24,128,128);in.x=220;in.y=30;in.buttons|=1;
+    assert(wave_step(&w,in,start+2*WAVE_PERIOD));
+    assert(w.pan>0 && w.tilt<0 && w.pressure>0 && w.pulse>0 && w.origin>0);
+    assert(wave_step(&idle,wave_input(&u,PAGE_SETTINGS),start+2*WAVE_PERIOD));
+    assert(w.phase[0]>idle.phase[0]);
+    in.choice=WAVE_STILL|4;
+    assert(wave_step(&w,in,start+3*WAVE_PERIOD));
+    assert(!wave_step(&w,in,start+8*WAVE_PERIOD));
+    float phase=w.phase[0];
+    assert(!wave_step(&w,wave_input(&u,PAGE_DARK),0));
+    assert(!wave_step(&w,wave_input(&u,PAGE_PLAY),100));
+    assert(!wave_step(&w,wave_input(&u,PAGE_TEXT),200));
+    assert(wave_step(&w,wave_input(&u,PAGE_EDITOR),90000000u));
+    assert(w.phase[0]==phase);
+    for(int i=0;i<1800;i++){
+        if(!(i%30))wave_paint(&w,WAVE_WIDTH,WAVE_HEIGHT);
+        wave_step(&w,wave_input(&u,PAGE_ICONS),90000000u+(i+1)*WAVE_PERIOD);
+    }
+    puts("OK PAF wave motion, throttle, wrap, gestures, static, game, sleep and resume");
+}
+
 int main(int argc,char **argv){
+    if(argc>1 && !strcmp(argv[1],"--waves")){preview();return 0;}
     record=argc>1;
-    native_backdrop();
+    if(!record)test_waves();
+    Wave w={0};
     for(int ru=record;ru<2;ru++){
         UI u={.prefs=defaults,.launch=1,.battery=84,.a=CENTER,.b=8u<<16};
         u.prefs.item[LANGUAGE]=ru;
         LabelBank bank=initial_labels;bank.slot=1;select_game(&u.labels,&bank);
 #define CHECK(mode) do {if(!record||!strcmp(argv[1],#mode)){native_present(&u);assert(page==PAGE_##mode);if(record)return 0;}}while(0)
+        wave_frame(&w,wave_input(&u,PAGE_SETTINGS),0);
         CHECK(SETTINGS);
+        u.coloring=true;
+        for(int i=0;i<WAVE_COLORS;i++){u.draft_color=i;CHECK(COLORS);}
+        u.coloring=false;
         for(int i=1;i<=PROFILE_ROW;i++){u.row=i;CHECK(SETTINGS);}
         u.labels.open=true;u.labels.row=1;CHECK(EDITOR);
         if(!record)for(int i=0;i<16;i++){

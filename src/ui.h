@@ -19,6 +19,9 @@ typedef struct {
     bool sensor_error,saved,rejoin;
     int dial,dial_code;
     int row,preview_seconds;
+    bool coloring;
+    u8 draft_color;
+    uint16_t wave_x,wave_y;
     bool menu,no_front,no_back,record_error,reset_error;
 } UI;
 

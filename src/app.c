@@ -320,11 +320,12 @@ static void edit(UI *u,u32 pressed){
     if(u->row==LAYOUT)u->labels.swaps=next_layout(u->labels.swaps,dir);
     else if(dir)advance(&u->prefs,u->row,dir);
     if(pressed&SCE_CTRL_SQUARE){
-        u8 mode=u->prefs.ds, language=u->prefs.item[LANGUAGE], theme=u->prefs.item[THEME];
+        u8 mode=u->prefs.ds, language=u->prefs.item[LANGUAGE], theme=u->prefs.item[THEME], wave=u->prefs.wave;
         u->prefs=defaults;
         u->labels.swaps=0;
         u->prefs.item[LANGUAGE]=language;
         u->prefs.item[THEME]=theme;
+        u->prefs.wave=wave;
         if(u->menu)u->prefs.ds=mode;
     }
     if(!u->menu && u->launch==1 && (pressed&SCE_CTRL_RTRIGGER))u->prefs.ds^=1;
@@ -496,6 +497,7 @@ int main(void) {
 #ifdef CROPAD_PAF
     publish(&u,false);
     ListRepeat repeat={0};
+    bool palette_armed=false;
 #endif
     UI shown = u;
     u32 last=~0u, paint=0, battery_at=now();
@@ -524,6 +526,7 @@ int main(void) {
         if (sampled < 1) {
 #ifdef CROPAD_PAF
             repeat=(ListRepeat){0};
+            palette_armed=false;
 #endif
 #ifdef LAUNCHER
             reset_key = (Hold){0};
@@ -563,12 +566,23 @@ int main(void) {
         bool surface=!u.err && (u.launch==1 || u.menu) && !exiting && !short_combo;
         int tap=-1;
 #ifdef CROPAD_PAF
-        if(surface)pressed=list_input(&repeat,&u,c.buttons,pressed,t);
-        else repeat=(ListRepeat){0};
+        u.wave_x=surface && front.any ? front.x+1 : 0;
+        u.wave_y=surface && front.any ? front.y+1 : 0;
         int id=native_event(page_for(&u));
-        if(id>=0 && !c.buttons && !short_combo && !start_tap){
+        if(c.buttons || short_combo || start_tap)id=-1;
+        bool select_tap=palette_select(&palette_armed,c.buttons,pressed,surface && !editing && !u.coloring);
+        if(surface && palette_action(&u,select_tap,id,pressed)) {
             repeat=(ListRepeat){0};
-            pressed=widget_action(&u,id,&start_tap,&tap);
+            surface=false;
+            start_tap=false;
+            pressed=0;
+        } else {
+            if(surface)pressed=list_input(&repeat,&u,c.buttons,pressed,t);
+            else repeat=(ListRepeat){0};
+            if(id>=0){
+                repeat=(ListRepeat){0};
+                pressed=widget_action(&u,id,&start_tap,&tap);
+            }
         }
 #endif
         if (surface) {
@@ -657,6 +671,7 @@ int main(void) {
                      !swallow&&!(u.st&LIVE)&&!display.dark;
         if(!u.err&&!u.launch&&short_combo){
             if(display.dark)wake=true;
+            else if(u.coloring)u.coloring=false;
             else if(editing) {
                 ime_stop(&u.labels);
                 u.labels.open=u.labels.typing=u.labels.picking=false;
@@ -869,8 +884,8 @@ int main(void) {
         // only the newest complete snapshot, at up to 30 fps.
 #ifdef CROPAD_PAF
         // Submit a new cursor immediately, without waiting for the telemetry tick.
-        if(surface && (u.row!=shown.row || u.labels.row!=shown.labels.row ||
-                       page_for(&u)!=page_for(&shown)))paint=0;
+        if(page_for(&u)!=page_for(&shown) || u.draft_color!=shown.draft_color ||
+           (surface && (u.row!=shown.row || u.labels.row!=shown.labels.row)))paint=0;
 #endif
         if(!paint || t-paint>=33333u) {
             bool accepted=true;
@@ -949,6 +964,7 @@ int main(void) {
     if(!u.err&&(!store_settings(u.prefs,&bank,labels_dirty)||u.record_error)){
         u.record_error=true;
         u.labels.open=false;
+        u.coloring=false;
         u.menu=true;
 #ifndef LAUNCHER
         publish(&u,false);

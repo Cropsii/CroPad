@@ -43,6 +43,7 @@ menu = add(page, "plane", "menu")
 image(menu, "facekeys", 78, 32, 112, 32)
 text(menu, "heading", 151, 32, "title", 1)
 text(menu, "meta", 936, 32, "secondary", 2)
+button(menu, "palette", 665, 32, 224, 42)
 # Both viewport edges are on 32px boundaries. Even the longest list fits.
 add(menu, "list_view", "rows", 244, 272, 452, 416)
 image(menu, "diagram", 716, 212, 448, 192)
@@ -59,6 +60,18 @@ button(menu, "footer1", 362, 508, 218)
 button(menu, "footer2", 824, 508, 234)
 text(menu, "confirm", 550, 508, "secondary")
 text(menu, "start", 662, 508, "secondary")
+
+# Leave the middle of the screen open for the live preview.
+colors = add(page, "plane", "colors")
+text(colors, "colorTitle", 24, 35, "title", 1)
+text(colors, "colorName", 936, 35, "title", 2)
+for i in range(12):
+    b = button(colors, f"swatch{i}", 105+150*(i%6), 348+70*(i//6), 140, 58)
+    image(b, f"sample{i}", 480, 272, 96, 32)
+    text(b, f"mark{i}", 423, 272, "normal")
+button(colors, "dismiss", 144, 508, 228)
+button(colors, "motion", 480, 508, 380)
+button(colors, "apply", 816, 508, 228)
 
 icons = add(page, "plane", "picker")
 text(icons, "group", 480, 40)

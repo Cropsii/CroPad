@@ -1,4 +1,4 @@
-CroPad 1.9.3, 27 December 2026
+CroPad 1.9.4, 27 December 2026
 License: GNU GPL v3 or later (see LICENSE), except the font asset below.
 
 The 3.65 Bluetooth transport interface in src/driver.c adapts code, ABI information,
@@ -24,3 +24,9 @@ src/ds4/ds4.c uses Vita kernel memory routines in the kernel build.
 Motion mapping is based on the same project's app/main.c.
 CroPad supplies a separate dual-profile SDP responder and its own 3.65 transport.
 DualShock and PlayStation are trademarks of Sony Interactive Entertainment.
+
+CroPad's animated background uses original geometry, color ramps and lighting.
+The procedural wave design draws on the SolidWave observations in VitaXMB:
+https://github.com/dekiller82/VitaXMB/blob/2a002214a9ad6b8358ae90d0f1c8bd4cc909fe82/src/render/swave.h
+The twelve colors follow the PSP month order documented at
+https://benguild.com/2005/03/27/psp-playstation-portables-os-background-color-changes/

@@ -5,11 +5,12 @@
 enum { REAR, FRONT, BOTH, NONE, NINPUT };
 enum { DEAD=4, TIMER, LAYOUT, RATE, THEME, LANGUAGE, NROWS };
 enum { ENGLISH, RUSSIAN };
-// CPD5 used 0 for the unverified native renderer. Only a confirmed CPD6
-// selection may start it again without a timed preview.
+// CPD5 used 0 for the unverified native renderer. Only a confirmed selection
+// from CPD6 or later may start it again without a timed preview.
 enum { VITA_THEME, CLASSIC_THEME, VITA_PREVIEW };
-typedef struct { u8 item[NROWS]; u8 ds,gyro; } Prefs;
-static const Prefs defaults={{REAR,REAR,REAR,REAR,2,0,0,0,CLASSIC_THEME,ENGLISH},0,0};
+enum { WAVE_COLORS=12, WAVE_BLUE=7, WAVE_STILL=0x80 };
+typedef struct { u8 item[NROWS]; u8 ds,gyro,wave; } Prefs;
+static const Prefs defaults={{REAR,REAR,REAR,REAR,2,0,0,0,CLASSIC_THEME,ENGLISH},0,0,WAVE_BLUE};
 // LAYOUT occupies the old screen power row. Keep its CPD1-4 byte for compatibility.
 // The active mapping itself lives in the game bank.
 static const u8 choices[NROWS]={4,4,4,4,5,4,2,3,2,2};
@@ -44,21 +45,22 @@ static inline u32 sticks_for(Prefs p,int a,int b,int c,int e){
     int d=deadzones[p.item[DEAD]];
     return STICKS(adjust(a,d),adjust(b,d),adjust(c,d),adjust(e,d));
 }
-enum { CFG_SIZE = 4 + NROWS + 3 };
+enum { CFG_SIZE = 4 + NROWS + 4 };
 static inline u8 cfg_check(const u8 *buf,int length) {
     u8 sum=0;
     for(int i=0;i<length;i++) sum=(u8)(sum*31u+buf[i]);
     return sum;
 }
 static inline void pack_prefs(u8 *out,Prefs p){
-    memcpy(out,"CPD6",4);
-    out[4+NROWS]=p.ds;out[5+NROWS]=p.gyro;
+    memcpy(out,"CPD7",4);
     memcpy(out+4,p.item,NROWS);
+    out[4+NROWS]=p.ds;out[5+NROWS]=p.gyro;
+    out[6+NROWS]=p.wave;
     out[CFG_SIZE-1]=cfg_check(out,CFG_SIZE-1);
 }
 static inline bool unpack_prefs(Prefs *out,const u8 *data,int n){
     // Older versions had a Russian-only UI. CPD3 added the two profile bytes.
-    bool old_theme=n==CFG_SIZE && !memcmp(data,"CPD5",4);
+    bool old_theme=false;
     int rows;
     const char *magic;
     switch(n){
@@ -66,7 +68,10 @@ static inline bool unpack_prefs(Prefs *out,const u8 *data,int n){
     case 13: rows=8; magic="CPD2"; break;
     case 15: rows=8; magic="CPD3"; break;
     case 16: rows=9; magic="CPD4"; break;
-    case CFG_SIZE: rows=NROWS; magic=old_theme ? "CPD5" : "CPD6"; break;
+    case 17:
+        old_theme=!memcmp(data,"CPD5",4);
+        rows=10; magic=old_theme ? "CPD5" : "CPD6"; break;
+    case CFG_SIZE: rows=NROWS; magic="CPD7"; break;
     default: return false;
     }
     if(memcmp(data,magic,4)||data[n-1]!=cfg_check(data,n-1))return false;
@@ -75,6 +80,10 @@ static inline bool unpack_prefs(Prefs *out,const u8 *data,int n){
     if(n>=15){
         p.ds=data[4+rows];p.gyro=data[5+rows];
         if(p.ds>1 || p.gyro>1)return false;
+    }
+    if(n==CFG_SIZE){
+        p.wave=data[6+rows];
+        if((p.wave & ~WAVE_STILL)>=WAVE_COLORS)return false;
     }
     for(int i=0;i<rows;i++){
         // CPD5 inserts Theme just before Language.

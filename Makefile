@@ -51,7 +51,7 @@ APP_HEADERS = $(wildcard src/*.h) src/icons.inc assets/font.inc Makefile
 APP_LAUNCH = -lSceVshBridge_stub_weak -ltaihen_stub_weak -lSceIofilemgr_stub
 APP_LIVE = -lSceMotion_stub -lSceKernelThreadMgr_stub -lSceIofilemgr_stub -Lbuild/stubs -lcropadbt141_stub
 PAF_LIB = build/paf.o build/paf-stubs/libScePaf_stub_weak.a
-PAF_LINK = $(PAF_LIB) -lSceIme_stub_weak -lSceSysmodule_stub -lSceKernelThreadMgr_stub
+PAF_LINK = $(PAF_LIB) -lm -lSceIme_stub_weak -lSceSysmodule_stub -lSceKernelThreadMgr_stub
 build/eboot.bin: src/app.c $(APP_HEADERS) | build
 	$(CC) $(C) -DLAUNCHER $< $(LIBS) $(APP_LAUNCH) -o build/launch.elf
 	vita-elf-create build/launch.elf build/launch.velf
@@ -75,7 +75,7 @@ $(VPK): build/native.self build/live-paf.self build/cropad.rco build/eboot.bin b
 	python3 tools/repack.py $@
 	python3 tests/package.py $@
 test: build/widgets.inc tests/test.c src/pad.h $(CORE) src/record.inc | build
-	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc -Ibuild tests/paf.c -o build/paf-test
+	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc -Ibuild tests/paf.c -lm -o build/paf-test
 	ASAN_OPTIONS=detect_leaks=0 ./build/paf-test
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc tests/ime.c -o build/ime
 	ASAN_OPTIONS=detect_leaks=0 ./build/ime
@@ -100,7 +100,7 @@ test: build/widgets.inc tests/test.c src/pad.h $(CORE) src/record.inc | build
 	ASAN_OPTIONS=detect_leaks=0 ./build/roam
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc tests/recovery.c -o build/recovery
 	ASAN_OPTIONS=detect_leaks=0 ./build/recovery
-	$(HOST_CC) -std=c11 -O1 -g $(HOST_SAN) -Isrc -Ibuild tests/sim.c -o build/sim
+	$(HOST_CC) -std=c11 -O1 -g $(HOST_SAN) -Isrc -Ibuild tests/sim.c -lm -o build/sim
 	ASAN_OPTIONS=detect_leaks=0 ./build/sim
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc tests/settings.c -o build/settings
 	ASAN_OPTIONS=detect_leaks=0 ./build/settings

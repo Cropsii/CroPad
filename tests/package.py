@@ -90,6 +90,7 @@ require(b"CroPad-024-running" in Path("build/live.elf").read_bytes(),"stop clean
 require(b"cro141Call" in Path("build/imports.yml").read_bytes(),"new bridge ABI")
 for name in ("launch", "live", "native", "live-paf"):
     program = Path("build", name + ".elf").read_bytes()
+    require(b"CPD7" in program, name + " wave settings format")
     require(f"CroPad-{VERSION}.log".encode() in program and b"LOG_SYNC" in program, name + " logging")
     symbols = subprocess.check_output(["arm-vita-eabi-nm", "build/" + name + ".elf"], text=True)
     if name in ("native", "live-paf"):
@@ -126,7 +127,7 @@ require(bt_calls=={"ksceBtGetConfiguration","ksceBtReadEvent","ksceBtRegisterCal
 require(b"cro27Call" not in Path("build/live.elf").read_bytes(),"old kernel bridge")
 print("OK only approved Bluetooth imports including StartConnect/StartDisconnect, versioned reconnect interface")
 
-for metric in (b"INPUT_HZ", b"HID_HZ", b"INPUT_GAP_US", b"DISPLAY_THREAD", b"CPD6", b"DS4_PROFILE", b"DS4_EXTENDED"):
+for metric in (b"INPUT_HZ", b"HID_HZ", b"INPUT_GAP_US", b"DISPLAY_THREAD", b"DS4_PROFILE", b"DS4_EXTENDED"):
     require(metric in Path("build/live.elf").read_bytes(),"rate control and renderer")
 print("OK live app thread and sampling metrics")
 

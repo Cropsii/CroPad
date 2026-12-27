@@ -1,7 +1,23 @@
 #include "settings.h"
 #include <assert.h>
 #include <stdio.h>
+static void test_wave_settings(void){
+    assert(defaults.wave==WAVE_BLUE);
+    for(int i=0;i<256;i++){
+        Prefs p=defaults,q=defaults;
+        p.ds=p.gyro=1;
+        p.wave=i;
+        u8 buf[CFG_SIZE];
+        pack_prefs(buf,p);
+        assert(sizeof buf==18 && !memcmp(buf,"CPD7",4) && buf[16]==i);
+        bool valid=i<WAVE_COLORS || (i>=WAVE_STILL && i<WAVE_STILL+WAVE_COLORS);
+        assert(unpack_prefs(&q,buf,sizeof buf)==valid);
+        assert(!memcmp(&q,valid ? &p : &defaults,sizeof q));
+    }
+    puts("OK CPD7 all 12 colors in motion and still, invalid wave bytes rejected");
+}
 int main(void){
+    test_wave_settings();
     for(int i=0;i<256;i++){
         assert(adjust(i,12)==axis(i));
         for(int j=0;j<5;j++){

@@ -61,6 +61,40 @@ static u32 list_input(ListRepeat *repeat,UI *u,u32 held,u32 pressed,u32 time) {
     return pressed;
 }
 
+// SELECT is a menu shortcut on release, so SELECT + START remains reserved.
+static bool palette_select(bool *armed,u32 held,u32 pressed,bool settings) {
+    bool tap=*armed && !held && settings;
+    if(!settings || held!=SCE_CTRL_SELECT)*armed=false;
+    else if(pressed&SCE_CTRL_SELECT)*armed=true;
+    return tap;
+}
+
+// Palette edits are a preview until Apply. Consume every event on this page,
+// including START, so no button can accidentally launch a connection.
+static bool palette_action(UI *u,bool select,int id,u32 pressed) {
+    if(!u->coloring){
+        if(u->labels.open || (!select && id!=W_palette))return false;
+        u->draft_color=u->prefs.wave;
+        u->coloring=true;
+        return true;
+    }
+    int index=u->draft_color&~WAVE_STILL;
+    if(id==W_dismiss || (pressed&SCE_CTRL_CIRCLE))u->coloring=false;
+    else if(id==W_apply || (pressed&SCE_CTRL_CROSS)){
+        u->prefs.wave=u->draft_color;
+        u->coloring=false;
+    }else if(id==W_motion || (pressed&SCE_CTRL_SQUARE))u->draft_color^=WAVE_STILL;
+    else {
+        if(id>=W_swatch0 && id<=W_swatch11 && (id-W_swatch0)%3==0)
+            index=(id-W_swatch0)/3;
+        else if(pressed&SCE_CTRL_LEFT)index=(index+WAVE_COLORS-1)%WAVE_COLORS;
+        else if(pressed&SCE_CTRL_RIGHT)index=(index+1)%WAVE_COLORS;
+        else if(pressed&(SCE_CTRL_UP|SCE_CTRL_DOWN))index=(index+6)%WAVE_COLORS;
+        u->draft_color=(u->draft_color&WAVE_STILL)|index;
+    }
+    return true;
+}
+
 // Only UI actions are mapped. Pairing consent, forgetting a host and
 // session reset always require a physical press.
 static u32 widget_action(UI *u,int id,bool *start,int *tap) {

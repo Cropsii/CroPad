@@ -207,7 +207,36 @@ static void test_paf_selection(void) {
     assert(!start && tap==-1);
     puts("OK PAF taps, held D-pad, Profiles shortcut, simultaneous X, editor, timer wrap and map targets");
 }
+static void test_palette(void) {
+    UI u={.prefs=defaults,.launch=1,.row=LANGUAGE};
+    bool armed=false;
+    u32 key=SCE_CTRL_SELECT;
+    assert(!palette_select(&armed,key,key,true));
+    assert(!palette_select(&armed,key|SCE_CTRL_START,SCE_CTRL_START,false));
+    assert(!palette_select(&armed,0,0,true));
+    assert(!palette_select(&armed,key,key,true));
+    assert(palette_select(&armed,0,0,true));
+    assert(palette_action(&u,true,-1,0) && page_for(&u)==PAGE_COLORS);
+    assert(palette_action(&u,false,W_swatch0,0) && !u.draft_color);
+    assert(palette_action(&u,false,-1,SCE_CTRL_LEFT) && u.draft_color==11);
+    assert(palette_action(&u,false,-1,SCE_CTRL_DOWN) && u.draft_color==5);
+    assert(palette_action(&u,false,-1,SCE_CTRL_SQUARE) && u.draft_color==(5|WAVE_STILL));
+    assert(palette_action(&u,false,W_dismiss,0) && u.prefs.wave==WAVE_BLUE && !u.coloring);
+    assert(palette_action(&u,false,W_palette,0) && u.draft_color==WAVE_BLUE);
+    for(int i=0;i<WAVE_COLORS;i++){
+        assert(palette_action(&u,false,W_swatch0+3*i,0) && u.draft_color==i);
+    }
+    assert(palette_action(&u,false,W_motion,0) && u.draft_color==(11|WAVE_STILL));
+    assert(palette_action(&u,false,-1,SCE_CTRL_CROSS) && !u.coloring);
+    assert(u.prefs.wave==(11|WAVE_STILL) && u.row==LANGUAGE);
+    edit(&u,SCE_CTRL_SQUARE);
+    assert(u.prefs.wave==(11|WAVE_STILL));
+    u.labels.open=true;
+    assert(!palette_action(&u,true,-1,0) && !u.coloring);
+    puts("OK wave palette, SELECT chord, all swatches, cancel, apply and reset isolation");
+}
 int main(void){
+    test_palette();
     test_paf_selection();
     test_layouts();test_icons();test_editor();
     UI ui={0}; StartupLog log={0}; bool bound=false;

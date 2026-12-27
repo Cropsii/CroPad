@@ -137,7 +137,8 @@ void native_page(int p) {
         widgets[W_background]->SetColor(0.063f,0.078f,0.106f,1);
     }
     page=p;
-    native_visible(W_wave,wave_ready && p!=PAGE_DARK && p!=PAGE_PLAY);
+    native_visible(W_wave,wave_ready && p!=PAGE_DARK && p!=PAGE_PLAY && p!=PAGE_TEXT);
+    native_visible(W_colors,p==PAGE_COLORS);
     native_visible(W_menu,p==PAGE_SETTINGS || p==PAGE_EDITOR);
     native_visible(W_picker,p==PAGE_ICONS);
     native_visible(W_ime,p==PAGE_TEXT);
@@ -214,6 +215,8 @@ static void loaded(Plugin *p) {
     for (int i=W_map0;i<=W_footer2;i++) bind_button(widgets[i],i);
     for (int i=W_cell0;i<=W_cell23;i+=2) bind_button(widgets[i],i);
     for (int i=W_pick0;i<=W_pick3;i++) bind_button(widgets[i],i);
+    for (int i=W_swatch0;i<=W_swatch11;i+=3) bind_button(widgets[i],i);
+    for (int i : {W_palette,W_dismiss,W_motion,W_apply}) bind_button(widgets[i],i);
     bind_button(widgets[W_back],W_back);
     bind_button(widgets[W_search],W_search);
     for (int id : {W_hold,W_progress}) {

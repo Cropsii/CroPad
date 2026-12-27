@@ -14,6 +14,7 @@ enum { PROFILE_ROW=NROWS };
 
 static int page_for(const UI *u) {
     if (!u->err && (u->menu || u->launch==1)) {
+        if (u->coloring) return PAGE_COLORS;
         if (!u->labels.open) return PAGE_SETTINGS;
         if (u->labels.typing) return PAGE_TEXT;
         return u->labels.picking ? PAGE_ICONS : PAGE_EDITOR;
@@ -53,6 +54,7 @@ static void native_menu(const UI *u,bool ru) {
         native_text(W_map0+i,label_button(i,v->swaps));
         native_mapping(W_map0+i,selected,!!(u->b&mask));
     }
+    native_text(W_palette,v->open || u->preview_seconds ? NULL : tr(ru,"SELECT  Color","SELECT  Цвет"));
     bool profiles=!v->open && u->row==PROFILE_ROW;
     native_pressed(W_footer0,profiles);
     if (v->open) {
@@ -122,6 +124,29 @@ static void native_menu(const UI *u,bool ru) {
     native_text(W_start,u->preview_seconds ? NULL : "START");
     native_text(W_footer2,u->menu ? tr(ru,"Resume","Вернуться") :
         u->saved ? tr(ru,"My PC","Мой ПК") : tr(ru,"Connect","Подключить"));
+}
+
+_Static_assert(W_swatch11-W_swatch0==3*(WAVE_COLORS-1),"Wave swatches");
+static void native_colors(const UI *u,bool ru) {
+    static bool ready;
+    int index=u->draft_color&~WAVE_STILL;
+    native_text(W_colorTitle,tr(ru,"Wave color","Цвет волн"));
+    native_text(W_colorName,ru ? wave_colors[index].ru : wave_colors[index].en);
+    for(int i=0;i<WAVE_COLORS;i++){
+        if(!ready){
+            Wave sample={0};
+            wave_step(&sample,(WaveInput){.visible=true,.choice=i},0);
+            wave_paint(&sample,96,32);
+            native_image(W_sample0+3*i,96,32,screen[0]);
+        }
+        native_pressed(W_swatch0+3*i,i==index);
+        native_text(W_mark0+3*i,i==index ? ">" : NULL);
+    }
+    ready=true;
+    native_text(W_dismiss,tr(ru,"○  Cancel","○  Отмена"));
+    native_text(W_motion,u->draft_color&WAVE_STILL ? tr(ru,"□  Motion off","□  Движение выкл.") :
+                                                     tr(ru,"□  Motion on","□  Движение вкл."));
+    native_text(W_apply,tr(ru,"×  Apply","×  Применить"));
 }
 
 static void native_icons(const LabelView *v,bool ru) {
@@ -203,6 +228,7 @@ static void native_present(const UI *u) {
     native_progress(W_hold,u->hold ? (int)u->hold : -1);
     switch (page) {
     case PAGE_SETTINGS: case PAGE_EDITOR: native_menu(u,ru);break;
+    case PAGE_COLORS: native_colors(u,ru);break;
     case PAGE_PLAY: native_game(u,ru);break;
     case PAGE_ICONS: native_icons(v,ru);break;
     case PAGE_TEXT: {

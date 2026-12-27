@@ -2,7 +2,7 @@ name: Build CroPad
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/vita-waves]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -16,6 +16,8 @@ concurrency:
 
 jobs:
   build:
+    # A same-repo PR from this branch is already built by the push event.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || github.head_ref != 'feature/vita-waves'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -41,6 +43,12 @@ jobs:
           mkdir -p dist
           cp "CroPad-$version.vpk" dist/CroPad.vpk
           (cd dist && sha256sum CroPad.vpk > SHA256SUMS)
+      - name: Render live background previews
+        if: github.ref == 'refs/heads/feature/vita-waves'
+        shell: bash
+        run: |
+          python3 -m pip install Pillow==11.3.0
+          ASAN_OPTIONS=detect_leaks=0 ./build/paf-test --waves | python3 tools/wave_preview.py
       - name: Upload VPK and checksums
         uses: actions/upload-artifact@v4
         with:

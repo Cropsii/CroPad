@@ -32,39 +32,41 @@ int main(void){
     u8 old[12]={'C','P','D','1',3,2,1,0,4,3,1,0};
     old[11]=cfg_check(old,11);
     assert(unpack_prefs(&p,old,12)&&!memcmp(p.item,old+4,7)&&p.item[RATE]==0);
-    assert(p.item[LANGUAGE]==RUSSIAN);
+    assert(p.item[LANGUAGE]==RUSSIAN && p.wave==WAVE_BLUE);
     for(int i=0;i<12;i++){
         old[i]^=1;assert(!unpack_prefs(&p,old,12));old[i]^=1;
     }
     u8 prior[13]={'C','P','D','2',1,3,2,0,2,3,1,2,0};
     prior[12]=cfg_check(prior,12);
     assert(unpack_prefs(&p,prior,13)&&!memcmp(p.item,prior+4,8)&&!p.ds&&!p.gyro);
-    assert(p.item[LANGUAGE]==RUSSIAN);
+    assert(p.item[LANGUAGE]==RUSSIAN && p.wave==WAVE_BLUE);
     u8 ds4[15]={'C','P','D','3',3,2,1,0,1,2,1,2,1,1,0};
     ds4[14]=cfg_check(ds4,14);
     assert(unpack_prefs(&p,ds4,15)&&!memcmp(p.item,ds4+4,8)&&p.ds&&p.gyro);
-    assert(p.item[LANGUAGE]==RUSSIAN);
+    assert(p.item[LANGUAGE]==RUSSIAN && p.wave==WAVE_BLUE);
     ds4[13]=2;ds4[14]=cfg_check(ds4,14);
     assert(!unpack_prefs(&p,ds4,15));
 
     u8 cpd4[16]={'C','P','D','4',1,3,2,0,2,3,1,2,RUSSIAN,1,1,0};
     cpd4[15]=cfg_check(cpd4,15);
-    assert(unpack_prefs(&p,cpd4,16) && p.ds && p.gyro);
+    assert(unpack_prefs(&p,cpd4,16) && p.ds && p.gyro && p.wave==WAVE_BLUE);
     assert(p.item[THEME]==CLASSIC_THEME && p.item[LANGUAGE]==RUSSIAN && !memcmp(p.item,cpd4+4,8));
     cpd4[12]=ENGLISH;cpd4[15]=cfg_check(cpd4,15);
     assert(unpack_prefs(&p,cpd4,16) && p.item[LANGUAGE]==ENGLISH && p.item[THEME]==CLASSIC_THEME);
-    p.item[THEME]=VITA_THEME;
-    u8 old_theme[CFG_SIZE];
-    pack_prefs(old_theme,p);
-    memcpy(old_theme,"CPD5",4);
-    old_theme[CFG_SIZE-1]=cfg_check(old_theme,CFG_SIZE-1);
+    u8 old_theme[17]={'C','P','D','5',1,3,2,0,2,3,1,2,VITA_THEME,ENGLISH,1,1,0};
+    old_theme[16]=cfg_check(old_theme,16);
     Prefs migrated;
-    assert(unpack_prefs(&migrated,old_theme,CFG_SIZE));
-    p.item[THEME]=CLASSIC_THEME;
+    assert(unpack_prefs(&migrated,old_theme,sizeof old_theme));
     assert(!memcmp(&p,&migrated,sizeof p));
+    old_theme[3]='6';
     for(unsigned i=0;i<3;i++){
         p.item[THEME]=i;
         p.item[RATE]=i;
+        old_theme[4+THEME]=i;
+        old_theme[4+RATE]=i;
+        old_theme[16]=cfg_check(old_theme,16);
+        assert(unpack_prefs(&migrated,old_theme,sizeof old_theme));
+        assert(!memcmp(&p,&migrated,sizeof p) && migrated.wave==WAVE_BLUE);
         Prefs decoded=defaults;
         u8 buf[CFG_SIZE];
         pack_prefs(buf,p);
@@ -82,7 +84,7 @@ int main(void){
             assert(poll_generation(w)==gen && poll_rate(w)==i && (w&0xf0fffu)==0x80fffu);
         }
     }
-    puts("OK CPD1-5 settings migration and validation, CPD6 theme round trips, all rate / generation tags");
+    puts("OK CPD1-6 migration, confirmed Vita theme retained from CPD6, CPD7 round trips, rate / generation tags");
     Meter m={0};
     Pace p1={0};
     u32 start=0xfffe0000u,x=start;

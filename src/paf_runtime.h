@@ -23,7 +23,10 @@ static void on_paf_frame(void *arg) {
     (void)arg;
     Scene scene;
     static unsigned frames_drawn;
+    static Wave wave;
+    static WaveInput input;
     if(receive_frame(&scene)) {
+        input=wave_input(&scene.ui,scene.dark ? PAGE_DARK : page_for(&scene.ui));
         if(scene.dark)native_page(PAGE_DARK);
         else {
             native_present(&scene.ui);
@@ -31,13 +34,17 @@ static void on_paf_frame(void *arg) {
         }
         if(!frames_drawn)frames_drawn=1;
     }
+    // Motion continues while the controller is idle, independent of snapshots.
+    if(atomic_load(&paf_state)==PAF_READY) {
+        wave_frame(&wave,input,now());
+        return;
+    }
     if(atomic_load(&paf_state)!=PAF_START || !frames_drawn || ++frames_drawn<5)return;
     SceDisplayFrameBuf out={.size=sizeof out};
     if(sceDisplayGetFrameBuf(&out,SCE_DISPLAY_SETBUF_IMMEDIATE)>=0 &&
        out.pixelformat==SCE_DISPLAY_PIXELFORMAT_A8B8G8R8 &&
        frame_has_content(out.base,out.width,out.height,out.pitch)) {
         // The wallpaper alone must never pass the startup visibility test.
-        native_backdrop();
         atomic_store(&paf_state,PAF_READY);
     }
 }
