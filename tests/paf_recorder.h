@@ -14,13 +14,8 @@ static const int caption_width[]={
 };
 static unsigned checked[W_COUNT];
 static int page,record,profiles,fail_image=-1,pages_drawn;
-static int moving_panel,tint_updates,rim_uploads,glints_on,rim_on;
-static float rotation_x,rotation_w,panel_y,panel_z,opacity,rim_rgb[3];
-void native_hinge(int id,float x,float w,float y,float z,float alpha){
-    assert(id==W_menu||id==W_colors||id==W_picker);
-    assert(fabsf(x*x+w*w-1)<0.00001f && alpha>0 && alpha<=1);
-    moving_panel=id;rotation_x=x;rotation_w=w;panel_y=y;panel_z=z;opacity=alpha;
-}
+static int tint_updates,rim_uploads,glints_on,rim_on;
+static float rim_rgb[3];
 void native_glints(int on){glints_on=on;}
 void native_light(float red,float green,float blue){
     rim_rgb[0]=red;rim_rgb[1]=green;rim_rgb[2]=blue;tint_updates++;

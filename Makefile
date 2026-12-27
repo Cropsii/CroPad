@@ -108,6 +108,7 @@ test: build/widgets.inc tests/test.c src/pad.h $(CORE) src/record.inc | build
 	$(HOST_CC) -std=c11 -O1 -g $(HOST_SAN) -Isrc -Ibuild -DVITA_SIM -pthread $(CORE) tests/session_flow.c -lm -o build/session-vita
 	$(HOST_CC) -std=c11 -O1 -g $(HOST_SAN) -Isrc -Ibuild -DVITA_SIM -DDS_SIM -pthread $(CORE) tests/session_flow.c -lm -o build/session-ds4
 	for app in classic vita ds4; do for scenario in 0 1 2 3 4; do ASAN_OPTIONS=detect_leaks=0 ./build/session-$$app $$scenario || exit 1; done; done
+	for app in vita ds4; do ASAN_OPTIONS=detect_leaks=0 ./build/session-$$app 5 || exit 1; done
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc tests/settings.c -o build/settings
 	ASAN_OPTIONS=detect_leaks=0 ./build/settings
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc tests/ui.c -o build/ui

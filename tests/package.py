@@ -124,10 +124,13 @@ for name in ("launch", "live", "native", "live-paf"):
     require(f"CroPad-{VERSION}.log".encode() in program and b"LOG_SYNC" in program, name + " logging")
     symbols = subprocess.check_output(["arm-vita-eabi-nm", "build/" + name + ".elf"], text=True)
     if name in ("native", "live-paf"):
+        require(all(symbol not in symbols for symbol in
+                    ("native_hinge", "Widget7SetQuat", "Widget6SetPos", "Widget12SetMetaAlpha")),
+                name+" unsafe panel transforms")
         require(b"app0:/cropad.rco" in program and all(api in symbols for api in
                 ("sceSysmoduleLoadModuleInternalWithArg", "Framework3Run", "ListView10InsertCell",
                  "MainThreadCallList", "sceDisplayGetFrameBuf", "Plugin8PageOpen", "Plugin12TemplateOpen",
-                 "sceImeOpen","sceImeUpdate","sceImeClose","SetQuat","SetMetaAlpha",
+                 "sceImeOpen","sceImeUpdate","sceImeClose",
                  "sceMotionStartSampling","sceMotionGetSensorState","sceMotionStopSampling")), name+" native UI")
     else:
         require("sceImeOpen" not in symbols and "sce_paf_" not in symbols and "Framework3Run" not in symbols,

@@ -2,49 +2,15 @@
 #pragma once
 #include "paf_view.h"
 
-enum { FOLD_US=220000, RIM_W=240, RIM_H=136, GLINT_W=96, GLINT_H=16 };
+enum { RIM_W=240, RIM_H=136, GLINT_W=96, GLINT_H=16 };
 typedef struct {
-    int page,hinge;
-    u32 start,shine,light,tick;
+    u32 shine,light,tick;
     bool rim,lit;
     float rgb[3];
 } Effects;
 
-static int panel_for(int page) {
-    switch(page){
-        case PAGE_SETTINGS: case PAGE_EDITOR:return W_menu;
-        case PAGE_COLORS:return W_colors;
-        case PAGE_ICONS:return W_picker;
-        default:return 0;
-    }
-}
-
-// Rotate the actual PAF controls together. Counter-translate their centre
-// to pin the upper edge when opening and the lower edge when going back.
-static void fold_frame(Effects *e,int next,bool motion,u32 t) {
-    if(e->page!=next || !motion){
-        if(e->hinge)native_hinge(panel_for(e->page),0,1,0,0,1);
-        e->hinge=0;
-        if(motion && panel_for(next) && (panel_for(e->page) || e->page==PAGE_PLAY)){
-            e->hinge=(next==PAGE_SETTINGS && e->page!=PAGE_PLAY) ||
-                     (next==PAGE_EDITOR && e->page==PAGE_ICONS) ? -1 : 1;
-            e->start=t;
-        }
-        e->page=next;
-    }
-    if(!e->hinge)return;
-    u32 elapsed=t-e->start;
-    if(elapsed>=FOLD_US){
-        native_hinge(panel_for(next),0,1,0,0,1);
-        e->hinge=0;
-        return;
-    }
-    float f=1-(float)elapsed/FOLD_US;
-    float tail=f*f*(0.6f+0.4f*f);
-    float half=0.56f*tail;
-    float x=sinf(half)*e->hinge,w=cosf(half);
-    native_hinge(panel_for(next),x,w,544*e->hinge*x*x,-544*e->hinge*x*w,
-                 1-0.64f*tail);
+static bool has_glints(int page) {
+    return page==PAGE_SETTINGS || page==PAGE_EDITOR || page==PAGE_COLORS || page==PAGE_ICONS;
 }
 
 // A narrow white reflection with a broad, faint shoulder. The transparent

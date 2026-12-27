@@ -34,10 +34,8 @@ struct Row {char key[64],value[96]; int icon;};
 static graph::Surface *surfaces[W_COUNT];
 static Row rows[MAX_ROWS];
 static bool visible[W_COUNT], pressed[W_COUNT], wave_ready;
-static bool folding;
 
 static void decide(int32_t, Handler *, Event *, void *data) {
-    if (folding) return; // A moving target must not activate a different row.
     int id=(int)(uintptr_t)data;
     __atomic_store_n(&pending,(page<<16)|id,__ATOMIC_RELEASE);
 }
@@ -195,19 +193,6 @@ void native_mapping(int id,int focused,int held) {
 void native_progress(int id,int percent) {
     native_visible(id,percent>=0);
     if (percent>=0) static_cast<ProgressBar *>(widgets[id])->SetValue(percent>100 ? 100 : percent);
-}
-void native_hinge(int id,float qx,float qw,float y,float z,float opacity) {
-    // The VitaSDK PAF adapter wraps a single SceFQuaternion with no public
-    // component constructor. Copy the native xyzw layout without type punning.
-    SceFQuaternion raw={qx,0,0,qw};
-    alignas(16) math::quaternion rotation;
-    static_assert(sizeof rotation==sizeof raw,"PAF quaternion layout");
-    sce_paf_memcpy(&rotation,&raw,sizeof raw);
-    auto panel=widgets[id];
-    panel->SetQuat(rotation);
-    panel->SetPos(0.0f,y,z);
-    panel->SetMetaAlpha(opacity);
-    folding=qx>0.08f || qx< -0.08f;
 }
 void native_light(float red,float green,float blue) {
     widgets[W_rim]->SetColor(red,green,blue,1.0f);

@@ -14,6 +14,10 @@ static int sceMotionGetSensorState(SceMotionSensorState *out,int n){
 #include "paf_tilt.h"
 
 static void test_tilt(void){
+    assert(has_glints(PAGE_SETTINGS) && has_glints(PAGE_EDITOR));
+    assert(has_glints(PAGE_ICONS) && has_glints(PAGE_COLORS));
+    assert(!has_glints(PAGE_LINK) && !has_glints(PAGE_TEXT) &&
+           !has_glints(PAGE_PLAY) && !has_glints(PAGE_DARK));
     MenuTilt sensor={0};
     Effects e={0};
     u32 t=UINT32_MAX-400;
@@ -55,41 +59,6 @@ static void test_tilt(void){
     tilt_step(&sensor,false,t);
     assert(starts==2 && stops==1 && !atomic_load(&reflected));
     puts("OK PAF tilt throttle, time wrap, bevel limits, texture retry and sensor failures");
-}
-
-static void test_panels(void){
-    Effects e={0};
-    u32 t=UINT32_MAX-200;
-    fold_frame(&e,PAGE_SETTINGS,true,t);
-    assert(!e.hinge && !moving_panel);
-    fold_frame(&e,PAGE_EDITOR,true,t);
-    assert(e.hinge==1 && moving_panel==W_menu && rotation_x>0.5f);
-    float last=rotation_x;
-    for(unsigned i=1;i<=22;i++){
-        fold_frame(&e,PAGE_EDITOR,true,t+i*10000u);
-        assert(rotation_x>=0 && rotation_x<last);
-        assert(fabsf(panel_y+272*(1-2*rotation_x*rotation_x)-272)<0.001f);
-        assert(fabsf(panel_z+544*rotation_x*rotation_w)<0.001f);
-        last=rotation_x;
-    }
-    assert(!e.hinge && opacity==1 && rotation_x==0 && rotation_w==1);
-    fold_frame(&e,PAGE_ICONS,true,t);
-    assert(moving_panel==W_picker);
-    fold_frame(&e,PAGE_EDITOR,true,t+10);
-    assert(moving_panel==W_menu && e.hinge==-1 && panel_y<0 && rotation_x<0);
-    fold_frame(&e,PAGE_SETTINGS,true,t+20);
-    fold_frame(&e,PAGE_COLORS,true,t+30);
-    assert(moving_panel==W_colors && e.hinge==1);
-    fold_frame(&e,PAGE_COLORS,false,t+40);
-    assert(!e.hinge && !rotation_x && !panel_y && !panel_z && opacity==1);
-    fold_frame(&e,PAGE_SETTINGS,false,t+50);
-    assert(!e.hinge);
-    for(int i=PAGE_TEXT;i<=PAGE_DARK;i++){
-        fold_frame(&e,PAGE_EDITOR,true,t);
-        fold_frame(&e,i,true,t+50000);
-        assert(!e.hinge && !rotation_x && opacity==1);
-    }
-    puts("OK hinged PAF panels, fast reversal, anchored edge, motion off and instant gameplay");
 }
 
 static void test_light(void){
@@ -213,7 +182,7 @@ static void test_profile_symbols(void){
 int main(int argc,char **argv){
     if(argc>1 && !strcmp(argv[1],"--waves")){preview();return 0;}
     record=argc>1;
-    if(!record){test_waves();test_profile_symbols();test_tilt();test_panels();test_light();}
+    if(!record){test_waves();test_profile_symbols();test_tilt();test_light();}
     Wave w={0};
     for(int ru=record;ru<2;ru++){
         UI u={.prefs=defaults,.launch=1,.battery=84,.a=CENTER,.b=8u<<16};

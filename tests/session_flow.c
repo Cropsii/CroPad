@@ -5,7 +5,7 @@
 #define TIMING_SIM 1
 #include "sim.h"
 #include "vita_ime.h"
-enum { RETRY, QUIT_OFF, STUCK, FOREIGN_GUARD, NEW_SEARCH };
+enum { RETRY, QUIT_OFF, STUCK, FOREIGN_GUARD, NEW_SEARCH, PAGE_BURST };
 static int scenario,guard=1,created;
 static int new_guard(void){
     if(scenario==FOREIGN_GUARD)return LOCK_HELD;
@@ -87,7 +87,7 @@ void native_shutdown(void){
     assert(!shutdowns && !exited);
     assert(guard==(scenario==STUCK));
     if(scenario==RETRY)assert(page==PAGE_PLAY);
-    if(scenario==QUIT_OFF)assert(page==PAGE_SETTINGS);
+    if(scenario==QUIT_OFF || scenario==PAGE_BURST)assert(page==PAGE_SETTINGS);
     shutdowns++;
 }
 int native_run(NativeFrame paint,NativeStage stage){
@@ -133,6 +133,35 @@ static int sceCtrlPeekBufferPositive(int port,SceCtrlData *c,int n){
     }
 #ifdef VITA_SIM
     if(frame==3)assert(page==PAGE_SETTINGS && !strcmp(captions[W_footer2],"Retry"));
+    if(scenario==PAGE_BURST){
+        // Navigate much faster than the former 220 ms transform. Check the
+        // page actually consumed by the display before sending the next key.
+        if(frame<3)return 1;
+        int step=frame-3;
+        if(step>=64*16){
+            assert(page==PAGE_SETTINGS);
+            c->buttons=SCE_CTRL_SELECT|SCE_CTRL_START;
+            return 1;
+        }
+        switch(step%16){
+        case 0:
+            assert(page==PAGE_SETTINGS);
+            if(step%32)queued_touch=W_footer0;
+            else c->buttons=SCE_CTRL_CIRCLE;
+            break;
+        case 2:
+            assert(page==PAGE_EDITOR);
+            if(step==2)c->buttons=SCE_CTRL_RTRIGGER;
+            break;
+        case 4:c->buttons=SCE_CTRL_DOWN;break;
+        case 6:c->buttons=SCE_CTRL_RIGHT;break;
+        case 8:assert(page==PAGE_ICONS);c->buttons=SCE_CTRL_CIRCLE;break;
+        case 10:assert(page==PAGE_EDITOR);c->buttons=SCE_CTRL_CIRCLE;break;
+        case 12:assert(page==PAGE_SETTINGS);queued_touch=W_palette;break;
+        case 14:assert(page==PAGE_COLORS);c->buttons=SCE_CTRL_CIRCLE;break;
+        }
+        return 1;
+    }
 #endif
     if(scenario==QUIT_OFF){c->buttons=9;return 1;}
     if(frame==3)c->buttons=SCE_CTRL_START;
@@ -183,7 +212,7 @@ int main(int argc,char **argv){
     assert(!run_app() && exited==1);
 #ifdef VITA_SIM
     assert(!sampling && !atomic_load(&reflected));
-    if(scenario==RETRY)assert(sampled_motion>0);
+    if(scenario==RETRY || scenario==PAGE_BURST)assert(sampled_motion>0);
 #endif
     if(scenario==RETRY){
         assert(opened==3 && ended==3 && created==2 && cleanup==3);
@@ -197,6 +226,7 @@ int main(int argc,char **argv){
     assert(guard==(scenario==STUCK));
     const char *names[]={"BT off twice, input loss, retry, play, short chord, connected exit",
         "quit with BT off","no retry or marker removal on shutdown timeout",
-        "foreign marker blocks retry","manual search intent survives BT off"};
+        "foreign marker blocks retry","manual search intent survives BT off",
+        "64 rapid settings, profile, icon and palette cycles with tilt, then clean exit"};
     printf("OK %s\n",names[scenario]);
 }

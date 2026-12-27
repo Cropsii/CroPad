@@ -944,7 +944,7 @@ int main(void) {
 #endif
 #ifdef CROPAD_PAF
         unsigned effects_choice=u.coloring ? u.draft_color : u.prefs.wave;
-        tilt_step(&tilt,!exiting && panel_for(page_for(&u)) && !(effects_choice&WAVE_STILL),t);
+        tilt_step(&tilt,!exiting && has_glints(page_for(&u)) && !(effects_choice&WAVE_STILL),t);
 #endif
         if(t-battery_at>=5000000u) {
             u.battery=scePowerGetBatteryLifePercent();

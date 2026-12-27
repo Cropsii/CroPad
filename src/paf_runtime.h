@@ -40,8 +40,13 @@ static void on_paf_frame(void *arg) {
     static int destination;
     static u32 light;
     if(receive_frame(&scene)) {
-        destination=scene.dark ? PAGE_DARK : page_for(&scene.ui);
-        input=wave_input(&scene.ui,destination);
+        int next=scene.dark ? PAGE_DARK : page_for(&scene.ui);
+        input=wave_input(&scene.ui,next);
+        // Keep the 1.9.9 show/hide path. Never transform a PAF tree while
+        // ListView replaces its cells. Only the background reacts to a turn.
+        if(destination!=next && has_glints(destination) && has_glints(next) &&
+           !(input.choice&WAVE_STILL))wave.pulse=1.0f;
+        destination=next;
         light=ds4_light(&scene.ui,destination);
         if(scene.dark)native_page(PAGE_DARK);
         else {
@@ -54,8 +59,7 @@ static void on_paf_frame(void *arg) {
     if(atomic_load(&paf_state)==PAF_READY) {
         u32 t=now();
         bool animate=!(input.choice&WAVE_STILL);
-        fold_frame(&effects,destination,animate,t);
-        glint_frame(&effects,animate && panel_for(destination) ? atomic_load(&reflected) : 0);
+        glint_frame(&effects,animate && has_glints(destination) ? atomic_load(&reflected) : 0);
         rim_frame(&effects,light,t);
         wave_frame(&wave,input,t);
         return;
