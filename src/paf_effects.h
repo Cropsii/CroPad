@@ -13,6 +13,12 @@ static bool has_glints(int page) {
     return page==PAGE_SETTINGS || page==PAGE_EDITOR || page==PAGE_COLORS || page==PAGE_ICONS;
 }
 
+static bool menu_motion(const UI *u,int page) {
+    unsigned choice=u->coloring ? u->draft_color : u->prefs.wave;
+    return u->prefs.ds && u->prefs.gyro && !u->labels.native &&
+           !(choice&WAVE_STILL) && has_glints(page);
+}
+
 // A narrow white reflection with a broad, faint shoulder. The transparent
 // ends keep the glint inside the button bevel at every tilt angle.
 static void paint_glint(u32 position) {

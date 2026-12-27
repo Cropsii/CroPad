@@ -142,6 +142,7 @@ static u32 widget_action(UI *u,int id,bool *start,int *tap) {
         if(id==W_pick3)return SCE_CTRL_SQUARE;
         break;
     case PAGE_LINK:
+        if(u->err && !u->launch && id==W_search)return SCE_CTRL_CROSS;
         if(!u->err && !u->launch && id==W_back)return SCE_CTRL_TRIANGLE;
         if(!u->err && !u->launch && id==W_search)return SCE_CTRL_SQUARE;
         break;

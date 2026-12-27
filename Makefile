@@ -69,7 +69,7 @@ build/live-paf.self: src/app.c $(APP_HEADERS) $(PAF_LIB) build/stubs/libcropadbt
 	vita-elf-create build/live-paf.elf build/live-paf.velf
 	vita-make-fself -c build/live-paf.velf $@
 build/param.sfo: Makefile src/pad.h src/version.h tools/version.py | build
-	vita-mksfoex -s TITLE_ID=$(ID) -s APP_VER=$(SFO_VERSION) -s CATEGORY=gd CroPad $@
+	vita-mksfoex -s TITLE_ID=$(ID) -s APP_VER=$(SFO_VERSION) -s CATEGORY=gd -s STITLE=CroPad "CroPad - Bluetooth Gamepad for PC" $@
 $(VPK): build/native.self build/live-paf.self build/cropad.rco build/eboot.bin build/live.self build/cropadbt141.skprx build/param.sfo assets/icon0.png $(AREA)/template.xml $(AREA)/bg.png $(AREA)/startup.png tests/package.py tools/repack.py tools/version.py
 	vita-pack-vpk -s build/param.sfo -b build/eboot.bin -a build/cropadbt141.skprx=cropadbt141.skprx -a build/live.self=live.self -a build/cropad.rco=cropad.rco -a build/native.self=native.self -a build/live-paf.self=live-paf.self -a assets/icon0.png=sce_sys/icon0.png -a $(AREA)/template.xml=sce_sys/livearea/contents/template.xml -a $(AREA)/startup.png=sce_sys/livearea/contents/startup.png -a $(AREA)/bg.png=sce_sys/livearea/contents/bg.png $@
 	python3 tools/repack.py $@
@@ -107,8 +107,8 @@ test: build/widgets.inc tests/test.c src/pad.h $(CORE) src/record.inc | build
 	$(HOST_CC) -std=c11 -O1 -g $(HOST_SAN) -Isrc -Ibuild $(CORE) tests/session_flow.c -lm -o build/session-classic
 	$(HOST_CC) -std=c11 -O1 -g $(HOST_SAN) -Isrc -Ibuild -DVITA_SIM -pthread $(CORE) tests/session_flow.c -lm -o build/session-vita
 	$(HOST_CC) -std=c11 -O1 -g $(HOST_SAN) -Isrc -Ibuild -DVITA_SIM -DDS_SIM -pthread $(CORE) tests/session_flow.c -lm -o build/session-ds4
-	for app in classic vita ds4; do for scenario in 0 1 2 3 4; do ASAN_OPTIONS=detect_leaks=0 ./build/session-$$app $$scenario || exit 1; done; done
-	for app in vita ds4; do ASAN_OPTIONS=detect_leaks=0 ./build/session-$$app 5 || exit 1; done
+	for app in classic vita ds4; do for scenario in 0 1 2 3 4 7 8 9 10 11 12; do ASAN_OPTIONS=detect_leaks=0 ./build/session-$$app $$scenario || exit 1; done; done
+	for app in vita ds4; do for scenario in 5 6; do ASAN_OPTIONS=detect_leaks=0 ./build/session-$$app $$scenario || exit 1; done; done
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc tests/settings.c -o build/settings
 	ASAN_OPTIONS=detect_leaks=0 ./build/settings
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc tests/ui.c -o build/ui

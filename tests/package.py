@@ -36,6 +36,7 @@ with zipfile.ZipFile(sys.argv[1]) as pkg:
     require(len(pkg.namelist()) == len(set(pkg.namelist())), "duplicate paths")
     data = fields(pkg.read("sce_sys/param.sfo"))
     app = data["TITLE_ID"]
+    require(data["STITLE"] == b"CroPad" and data["TITLE"] == b"CroPad - Bluetooth Gamepad for PC", "Vita titles")
     require(re.fullmatch(rb"[A-Z]{4}[0-9]{5}", app), repr(app))
     require(data["CONTENT_ID"].split(b"-")[1] == app + b"_00", "CONTENT_ID")
     require(data["APP_VER"] == SFO_VERSION.encode() and data["CATEGORY"] == b"gd", "version or category")

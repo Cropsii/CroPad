@@ -16,6 +16,14 @@ static void check_language(int lang) {
         }
     }
     assert(u.prefs.item[LANGUAGE] == lang);
+    for(int err=-120;err<=-101;err++){
+        u.notice=err;
+        const char *message=startup_error(ru,err);
+        assert(width(body,message)<430);
+        assert(err==-120 || !strstr(message,ru ? "Перезагрузи" : "Restart"));
+        draw(u);
+    }
+    u.notice=0;
     u.rates = (Rates){500,125,250,true,true};
     u.launch = 0;
     u.st = LIVE;

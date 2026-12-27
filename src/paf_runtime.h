@@ -38,6 +38,7 @@ static void on_paf_frame(void *arg) {
     static WaveInput input;
     static Effects effects;
     static int destination;
+    static bool reflections;
     static u32 light;
     if(receive_frame(&scene)) {
         int next=scene.dark ? PAGE_DARK : page_for(&scene.ui);
@@ -47,6 +48,7 @@ static void on_paf_frame(void *arg) {
         if(destination!=next && has_glints(destination) && has_glints(next) &&
            !(input.choice&WAVE_STILL))wave.pulse=1.0f;
         destination=next;
+        reflections=menu_motion(&scene.ui,next);
         light=ds4_light(&scene.ui,destination);
         if(scene.dark)native_page(PAGE_DARK);
         else {
@@ -58,8 +60,7 @@ static void on_paf_frame(void *arg) {
     // Motion continues while the controller is idle, independent of snapshots.
     if(atomic_load(&paf_state)==PAF_READY) {
         u32 t=now();
-        bool animate=!(input.choice&WAVE_STILL);
-        glint_frame(&effects,animate && has_glints(destination) ? atomic_load(&reflected) : 0);
+        glint_frame(&effects,reflections ? atomic_load(&reflected) : 0);
         rim_frame(&effects,light,t);
         wave_frame(&wave,input,t);
         return;

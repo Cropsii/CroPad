@@ -16,7 +16,8 @@ typedef struct {
     LabelView labels;
     Rates rates;
     u32 finger[2],feedback;
-    bool sensor_error,saved,rejoin,bt_unavailable;
+    bool sensor_error,saved,rejoin;
+    int notice;  // Non-blocking connection problem shown alongside START.
     int dial,dial_code;
     int row;
     bool coloring;
@@ -27,6 +28,20 @@ typedef struct {
 
 static const char *tr(bool ru, const char *en, const char *rus) {
     return ru ? rus : en;
+}
+
+static const char *startup_error(bool ru,int err) {
+    switch(err){
+    case -102:return tr(ru,"Turn on Bluetooth, then press START","Включи Bluetooth и нажми START");
+    case STORAGE_ERROR:return tr(ru,"Check memory card space","Проверь место на карте");
+    case LOCK_HELD:return tr(ru,"Another session is active","Есть другой сеанс");
+    case -105:return tr(ru,"Firmware 3.65 required","Нужна прошивка 3.65");
+    case -106:case -107:return tr(ru,"Unsupported Bluetooth module","Модуль Bluetooth не подходит");
+    case -101:case -117:return tr(ru,"Driver busy. Wait a moment","Драйвер занят. Подожди немного");
+    case -119:return tr(ru,"Bluetooth timed out","Bluetooth не ответил");
+    case -120:return tr(ru,"Old driver. Restart Vita","Старый драйвер. Перезагрузи Vita");
+    default:return tr(ru,"Connection lost. Press START","Нет связи. Нажми START");
+    }
 }
 static const char *const zone_names[] = {"L2", "R2", "L3", "R3", "L1", "R1"};
 static const char *row_name(bool ru, int i) {
@@ -225,14 +240,14 @@ static void settings_view(UI u) {
     const char *issue = u.record_error ? tr(ru,"Could not save changes","Не удалось сохранить изменения") :
         u.no_front ? tr(ru,"Touchscreen unavailable","Сенсорный экран недоступен") :
         u.no_back ? tr(ru,"Rear touch pad unavailable","Задняя панель недоступна") : NULL;
-    const char *status = u.bt_unavailable ? tr(ru,"Turn on Bluetooth, then press START","Включи Bluetooth и нажми START") :
-        u.row==THEME ? tr(ru,"Applies on next launch","После перезапуска") :
+    const char *status = u.row==THEME ? tr(ru,"Applies on next launch","После перезапуска") :
         !u.menu ? tr(ru,"D-pad to navigate and adjust","Выбор и настройка крестовиной") :
         u.st & LIVE ? tr(ru,"Input paused","Ввод приостановлен") :
         u.st & EXPIRED ? tr(ru,"Search ended","Поиск завершён") :
         u.st & RETURNING ? tr(ru,"Waiting for previous device","Жду прежнее устройство") :
         u.ready ? tr(ru,"Gamepad ready","Геймпад готов") : tr(ru,"Connecting","Подключение");
-    mid(715,402,issue ? issue : status,issue ? WARN : INK);
+    if(u.notice)mid(715,402,startup_error(ru,u.notice),INK);
+    else mid(715,402,issue ? issue : status,issue ? WARN : INK);
     if (u.menu || u.saved) {
         const char *action = u.menu ? tr(ru,"Disconnect","Отключить") :
             tr(ru,"Hold to forget PC","Удержать, чтобы забыть ПК");
@@ -250,7 +265,7 @@ static void settings_view(UI u) {
     text(64,509,small,ALIGN_LEFT,INK,tr(ru,"Reset settings","Сброс настроек"));
     exit_hint(296,ru,false);
     const char *start = u.menu ? tr(ru,"Resume","Вернуться") :
-        u.bt_unavailable ? tr(ru,"Retry","Повторить") :
+        u.notice ? tr(ru,"Retry","Повторить") :
         u.saved ? tr(ru,"My PC","Мой ПК") : tr(ru,"Connect","Подключить");
     key(848-width(body,start),509,68,"START",GOLD);
     text(930,509,body,ALIGN_RIGHT,GOLD,start);
@@ -396,16 +411,6 @@ static void link_icon(u32 color, int state) {
         stroke(495,197,-32,-27,2,color);
     }
 }
-static const char *startup_error(bool ru, int err) {
-    switch (err) {
-    case -102: return tr(ru,"Turn on Bluetooth in Vita settings.","Включи Bluetooth в настройках Vita.");
-    case STORAGE_ERROR: return tr(ru,"Check free space on the memory card.","Проверь место на карте памяти.");
-    case -105: return tr(ru,"Firmware 3.65 required.","Нужна прошивка 3.65.");
-    case -117: return tr(ru,"Driver busy. Restart your Vita.","Драйвер занят. Перезагрузи Vita.");
-    case -120: return tr(ru,"Driver out of date. Restart your Vita.","Версия драйвера устарела. Перезагрузи Vita.");
-    default: return tr(ru,"Restart your Vita and open CroPad again.","Перезагрузи Vita и снова открой CroPad.");
-    }
-}
 static const char *dial_error(bool ru, u32 rc) {
     if (rc == 0x802f0202u)
         return tr(ru,"No pairing found. Start a new search.","Vita не нашла пару. Запусти новый поиск.");
@@ -443,10 +448,10 @@ static ConnectionInfo describe_connection(UI u) {
         heading = tr(ru,"Previous session interrupted","Прошлый сеанс прерван");
         hint = u.reset_error ?
             tr(ru,"Reset failed. Check the memory card and retry.","Сброс не удался. Проверь карту памяти и повтори.") :
-            tr(ru,"If your Vita crashed, restart it before resetting.","После сбоя сначала перезагрузи Vita.");
+            tr(ru,"CroPad will keep a backup of this session.","CroPad сохранит копию записи о сеансе.");
     } else if (u.err) {
         icon = -1;
-        heading = tr(ru,"Connection stopped","Подключение остановлено");
+        heading = tr(ru,"Finishing the previous connection","Завершение подключения");
         hint = startup_error(ru,u.err);
         snprintf(code,sizeof code,tr(ru,"Error  0x%08X","Код  0x%08X"),
                  (unsigned)(u.err == STORAGE_ERROR ? u.io.code : u.err));
@@ -553,7 +558,11 @@ static void connection(UI u) {
         face(213,509,0,8,INK,BG);
         text(235,509,small,ALIGN_LEFT,INK,tr(ru,"Back","Назад"));
         exit_hint(ru ? 415 : 535,ru,true);
-    } else exit_hint(ru ? 573 : 661,ru,false);
+    } else {
+        if(u.err && !info.recovery)
+            text(40,509,small,ALIGN_LEFT,INK,tr(ru,"X   Check again","X   Проверить ещё раз"));
+        exit_hint(ru ? 573 : 661,ru,false);
+    }
 }
 static void draw(UI u) {
     rect(0,0,960,544,BG);

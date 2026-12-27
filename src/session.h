@@ -14,7 +14,8 @@
 #define PRIOR_PATH SESSION_DIR "/CroPad-020-running"
 #define PRIOR_TAG "CroPad/CRPD00365/0.2.2\n"
 #define SESSION_PATH SESSION_DIR "/CroPad-024-running"
-#define SESSION_TAG "CroPad/CRPD00365/" CROPAD_VERSION "\n"
+#define SESSION_PREFIX "CroPad/CRPD00365/"
+#define SESSION_TAG SESSION_PREFIX CROPAD_VERSION "\n"
 enum {
     TAG_LEN = sizeof(SESSION_TAG) - 1,
     TAG_MODE = SCE_S_IRUSR | SCE_S_IWUSR | SCE_S_IRSYS | SCE_S_IWSYS,
@@ -80,7 +81,7 @@ static int check_session(FileIssue *issue) {
 }
 
 #ifdef LAUNCHER
-// Explicit launcher recovery only. Keep the original marker for diagnostics.
+// Launcher recovery only. Keep the original marker for diagnostics.
 // The normal START path still checks the driver ABI and IDLE before opening BT.
 static int reset_session(FileIssue *issue) {
     for (unsigned i = 0; i < sizeof guards / sizeof guards[0]; i++) {
@@ -106,6 +107,35 @@ static int reset_session(FileIssue *issue) {
     if (rc < 0) return file_problem(issue, "RESET_SYNC", rc);
     *issue = (FileIssue){0};
     return check_session(issue);
+}
+
+// A known marker is not evidence that the worker has stopped. Let the
+// user edit settings, archive only on START, then require ABI + IDLE in live.
+// Unknown/partial files and legacy conflicts still need explicit recovery.
+static int launcher_session(FileIssue *issue,bool start) {
+    for(unsigned i=0;i<sizeof guards/sizeof guards[0];i++){
+        if(!guards[i].legacy_tag)continue;
+        int rc=check_guard(i,issue);
+        if(rc)return rc;
+    }
+    SceIoStat st={0};
+    int rc=sceIoGetstat(SESSION_PATH,&st);
+    if(rc==IO_NOT_FOUND)return 0;
+    if(rc<0)return file_problem(issue,"GUARD_STAT",rc);
+    enum { PREFIX=sizeof(SESSION_PREFIX)-1, LENGTH=PREFIX+6 };
+    if(!SCE_S_ISREG(st.st_mode) || st.st_size!=LENGTH)return LOCK_HELD;
+    int fd=sceIoOpen(SESSION_PATH,SCE_O_RDONLY,0);
+    if(fd<0)return file_problem(issue,"GUARD_OPEN",fd);
+    char tag[LENGTH+1];
+    int n=sceIoRead(fd,tag,sizeof tag);
+    int closed=sceIoClose(fd);
+    if(closed<0)return file_problem(issue,"GUARD_CLOSE",closed);
+    if(n<0)return file_problem(issue,"GUARD_READ",n);
+    if(n!=LENGTH || memcmp(tag,SESSION_PREFIX,PREFIX))return LOCK_HELD;
+    const char *v=tag+PREFIX;
+    for(int i=0;i<5;i+=2)if(v[i]<'0' || v[i]>'9')return LOCK_HELD;
+    if(v[1]!='.' || v[3]!='.' || v[5]!='\n')return LOCK_HELD;
+    return start ? reset_session(issue) : 0;
 }
 #endif
 

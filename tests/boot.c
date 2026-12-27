@@ -49,6 +49,7 @@ static const struct {const char *file;} log_mounts[]={{"log"}};
 #define SCE_S_ISREG(x) 1
 #define sceIoGetstat(...) IO_NOT_FOUND
 #define check_session(issue) guard
+#define launcher_session(issue,start) guard
 #undef begin_session
 #define begin_session(issue) (abort(),-1)
 #define reset_session(issue) (abort(),-1)

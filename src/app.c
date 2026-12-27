@@ -83,6 +83,7 @@ extern int cro141Call(int op, u32 b, u32 a);
 static int get(int op) { return cro141Call(op, 0, 0); }
 
 static int driver_ready(StartupLog *log, UI *u, bool *bound) {
+    *bound = false;
     log_before(log, "GUARD_VERIFY");
     int rc = verify_session(&u->io);
     if (log_file_result(log, "GUARD_VERIFY", rc, u->io) < 0) {
@@ -96,7 +97,6 @@ static int driver_ready(StartupLog *log, UI *u, bool *bound) {
         return STORAGE_ERROR;
     }
     int abi = get(ABI);
-    *bound = false;
     rc = abi == DRIVER_ABI ? 0 : abi < 0 ? abi : -120;
     if (log_after(log, "BRIDGE_ABI", rc, (unsigned)abi) < 0) {
         u->io = log->error;
@@ -144,7 +144,7 @@ static bool finish_pc(StartupLog *log,PC *saved,unsigned profile){
     log_after(log,"PC_SAVED",ok?0:-1,(unsigned)status);
     return ok;
 }
-static int open_bluetooth(StartupLog *log, UI *u,PC saved) {
+static int open_bluetooth(StartupLog *log, UI *u,PC saved,bool *started) {
     static const char *const steps[] = {
         [BT_CONFIG] = "BT_CONFIG",
         [BT_FIRMWARE] = "BT_FIRMWARE",
@@ -162,6 +162,8 @@ static int open_bluetooth(StartupLog *log, UI *u,PC saved) {
         goto log_error;
     u32 battery=u->battery<0?0:u->battery>100?10:(u->battery+9)/10;
     int rc = cro141Call(OPEN,u->prefs.ds,battery|(scePowerIsBatteryCharging()>0?CHARGING:0));
+    // No END on a refused OPEN, even if the driver was idle during preflight.
+    *started=rc==0;
     if (log_after(log, "BT_OPEN", rc, 0) < 0)
         goto log_error;
     if (rc < 0)
@@ -184,15 +186,14 @@ static int open_bluetooth(StartupLog *log, UI *u,PC saved) {
                 rc = get(INIT_RESULT);
             } while (rc == INIT_BUSY && now() - started < 5000000);
             detail = (unsigned)get(INIT_DETAIL);
-            // This probe runs before registering a callback or opening a
-            // channel. A configuration read can itself fail while BT is off.
-            if(step==BT_CONFIG && (rc==-102 || (rc<0 && rc!=-119 && (u32)rc==detail)))
-                u->bt_unavailable=true;
             if (rc == INIT_BUSY)
                 rc = -119;
         }
         if (log_after(log, steps[step], rc, detail) < 0)
             goto log_error;
+        // Keep the actual configuration read error in the journal. Vita
+        // sometimes returns a system error when its radio is switched off.
+        if(step==BT_CONFIG && rc<0 && rc!=-119 && (u32)rc==detail)return -102;
         if (rc < 0)
             return rc;
     }
@@ -230,6 +231,31 @@ static int release_guard(StartupLog *log,UI *u) {
     int rc=end_session(&u->io);
     log_file_result(log,"GUARD_REMOVE",rc,u->io);
     return rc;
+}
+
+// Keep ownership on timeout. Subsequent checks only read IDLE, without
+// repeating END or stalling the UI for another two seconds.
+static int finish_link(StartupLog *log,UI *u,PC *saved,bool *started,int mode) {
+    if(u->err){
+        if(get(IDLE)!=1)return -117;
+        log_after(log,"DRIVER_IDLE_LATE",1,0);
+    }else{
+        int rc=stop_bluetooth(log,mode);
+        if(rc)return rc;
+    }
+    *started=false;
+    save_window(log);
+    if(!finish_pc(log,saved,u->prefs.ds))u->record_error=true;
+    return 0;
+}
+
+static void offline_settings(UI *u) {
+    u->launch=1;
+    u->menu=false;
+    u->rejoin=false;
+    u->dial=D_IDLE;
+    u->dial_code=u->st=u->ready=0;
+    u->feedback=0;
 }
 #endif
 
@@ -418,12 +444,12 @@ int main(void) {
     Hold reset_key = {0};
     u.launch = 1;
     log_before(&log, "GUARD_CHECK");
-    u.err = check_session(&u.io);
-    if (u.err == LOCK_HELD && recover_100(sceKernelGetSystemTimeWide())) {
+    if (check_session(&u.io)==LOCK_HELD && recover_100(sceKernelGetSystemTimeWide())) {
         log_after(&log,"OLDLIB_ARCHIVED",0,0);
-        u.err=check_session(&u.io);
     }
-    log_file_result(&log, "GUARD_CHECK", u.err, u.io);
+    u.notice=launcher_session(&u.io,false);
+    log_file_result(&log, "GUARD_CHECK", u.notice, u.io);
+    if(u.notice==LOCK_HELD){u.err=LOCK_HELD;u.notice=0;}
 #ifndef CROPAD_PAF
     // Let native.self present the first frame. Even one Classic buffer
     // queued for the next vblank is visible while PAF initializes.
@@ -440,7 +466,7 @@ int main(void) {
 #endif
 #else
     u.launch = 3;
-    bool bound = false;
+    bool bound = false,guard_held=true;
 #endif
 
     LabelBank bank;
@@ -484,12 +510,13 @@ int main(void) {
     u.battery = scePowerGetBatteryLifePercent();
     log_after(&log, "BATTERY_FIRST", u.battery, 0);
 #ifndef LAUNCHER
-    u.err = driver_ready(&log, &u, &bound);
+    u.notice = driver_ready(&log, &u, &bound);
+    if(u.notice)offline_settings(&u);
     DisplayMode display={0};
     Sensors motion={0};
     bool lock_touch=true,charging=scePowerIsBatteryCharging()>0;
     bool swallow=true;
-    bool auto_open=!u.err,new_search=false;
+    bool auto_open=bound,new_search=false;
     bool confirm=false;
     u32 blocked_zones=0,blocked_sticks=~0u,observed=0,confirm_generation=0;
     Shortcut shortcut={0};
@@ -500,7 +527,7 @@ int main(void) {
     Tap retry = {0};
     u32 delivered = 8u << 16;
     Pace pace = {0};
-    u32 stats = 0;
+    u32 stats = 0,stop_check=0;
     bool last_dark = false;
 #endif
     u32 last=~0u;
@@ -570,6 +597,7 @@ int main(void) {
 #ifdef LAUNCHER
             reset_key = (Hold){0};
 #else
+            sensors_step(&motion,false,t);
             if(!u.launch&&!u.err){
                 cro141Call(POLL,poll_word(8u<<16,observed),CENTER);
                 confirm=false;swallow=true;
@@ -583,7 +611,7 @@ int main(void) {
                 shortcut=(Shortcut){0};
             }
 #endif
-            if(u.launch!=1 && ++no_input>=125)break;
+            if(u.launch!=1 && !u.err && ++no_input>=125)break;
             sceKernelDelayThread(4000);
             continue;
         }
@@ -687,29 +715,44 @@ int main(void) {
         if(!u.err&&start_tap){
             if(!store_settings(u.prefs,&bank,labels_dirty)){
                 u.record_error=true;
+                u.notice=STORAGE_ERROR;
             }else{
+                u.record_error=false;
+                labels_dirty=false;
+                u.notice=0;
                 u.launch=2;
                 present(&u);
 #ifdef CROPAD_PAF
                 tilt_step(&tilt,false,t);
 #endif
-                u.err=launch(&log,&u.io,&u.actual_fw);
+                int result=launcher_session(&u.io,true);
+                if(!result)result=launch(&log,&u.io,&u.actual_fw);
                 u.launch=1;
-                if(!u.err)return 0;
+                if(!result)return 0;
+                if(result==LOCK_HELD)u.err=result;
+                else u.notice=result;
             }
         }
 #else
         bool wake=false;
+        bool check_stop=u.err && !exiting && !short_combo &&
+                        (start_tap || pressed==SCE_CTRL_CROSS || t-stop_check>=250000u);
         bool restart=!u.err&&u.launch==1&&start_tap;
         if(restart){
             // This process already has the edited settings in memory. A
             // failed preference write can be retried on disconnect/exit.
             u.record_error=!store_settings(u.prefs,&bank,labels_dirty);
             if(!u.record_error)labels_dirty=false;
-            u.err=begin_session(&u.io);
-            log_file_result(&log,"GUARD_CREATE",u.err,u.io);
-            if(!u.err)u.err=driver_ready(&log,&u,&bound);
-            if(u.err)restart=false;
+            u.notice=0;
+            // A failed mount sync can leave the file already removed.
+            if(guard_held && check_session(&u.io)==0)guard_held=false;
+            if(!guard_held){
+                u.notice=begin_session(&u.io);
+                log_file_result(&log,"GUARD_CREATE",u.notice,u.io);
+                guard_held=!u.notice;
+            }
+            if(guard_held)u.notice=driver_ready(&log,&u,&bound);
+            if(u.notice)restart=false;
         }
         bool cancel=false;
         bool waiting=!u.err&&!u.launch&&!u.menu&&!exiting&&!short_combo&&
@@ -744,30 +787,27 @@ int main(void) {
         if(cancel||(restart&&!u.launch)){
             u.menu=false;
             int mode=cancel ? END_PC : !new_search && can_reconnect_ds4(&u) ? END_RECONNECT : END_CHANNELS;
-            u.err=stop_bluetooth(&log,mode);
-            save_window(&log);
+            u.err=finish_link(&log,&u,&saved,&session_started,mode);
+            if(u.err)stop_check=now();
             if(!u.err){
-                bool wrote=finish_pc(&log,&saved,u.prefs.ds);
-                // Do not save an already consumed result again if the user
-                // forgets the PC or changes profile before leaving settings.
-                session_started=false;
-                u.record_error=!wrote;
                 if(cancel){
                     new_search=false;
                     if(!store_settings(u.prefs,&bank,labels_dirty))u.record_error=true;
-                    u.err=release_guard(&log,&u);
+                    u.notice=release_guard(&log,&u);
+                    guard_held=u.notice!=0;
                     bound=false;
                 }
-                u.rejoin=false;u.dial=0;u.dial_code=0;
-                u.launch=1;
-                u.st=u.ready=0;
+                offline_settings(&u);
                 confirm=false;
                 paint=0;
             }else restart=false;
         }
         if(auto_open||restart){
             auto_open=false;
-            u.bt_unavailable=false;
+            u.notice=0;
+#ifdef CROPAD_PAF
+            tilt_step(&tilt,false,t);
+#endif
             u.launch=2;
             u.ready=u.st=u.scan=0;
             u.saved=valid_pc(saved)&&saved.profile==u.prefs.ds;
@@ -778,11 +818,10 @@ int main(void) {
             lock_touch=true;
             log_after(&log,"DS4_PROFILE",u.prefs.ds,u.prefs.gyro);
             publish(&u,false);
-            session_started=true;
             meter.active=false;
             u.rates=(Rates){0};
             stats=0;
-            u.err=open_bluetooth(&log,&u,saved);
+            u.notice=open_bluetooth(&log,&u,saved,&session_started);
             u.launch=0;
             confirm=false;
             swallow=true;
@@ -791,24 +830,9 @@ int main(void) {
             blocked_sticks=~0u;
             shortcut=(Shortcut){0};
             paint=0;
-            if(u.err){
-                int stopped=stop_bluetooth(&log,END_CHANNELS);
-                if(stopped<0)u.err=stopped;
-                else {
-                    session_started=false;
-                    if(u.bt_unavailable && u.err!=STORAGE_ERROR){
-                        // Leave no interrupted-session warning if the user
-                        // closes CroPad in order to enable Bluetooth.
-                        u.err=release_guard(&log,&u);
-                        bound=false;
-                        u.launch=1;
-                        u.rejoin=false;
-                        u.dial=D_IDLE;
-                    }
-                }
-            }else new_search=false;
+            if(!u.notice)new_search=false;
         }
-        if (!u.launch && !u.err) {
+        if (!u.launch && !u.err && !u.notice) {
             blocked_zones&=zones;
             if (swallow && !c.buttons && !u.menu) {
                 swallow=false;
@@ -870,16 +894,16 @@ int main(void) {
                 }
                 observed=current;
             }else{
-                u.err=st;
+                u.notice=st;
                 log_after(&log,"BT_RUNTIME",st,0);
             }
             u.ready=(u.st&(CONTROL|INTERRUPT|LINK))==(CONTROL|INTERRUPT|LINK);
-            if(u.menu||exiting||u.err||!u.ready||(u.st&(LIVE|PAUSED))||
+            if(u.menu||exiting||u.notice||!u.ready||(u.st&(LIVE|PAUSED))||
                observed!=confirm_generation)confirm=false;
             // The released START on the saved-PC path is the consent. Only
             // the requested route can consume it. A later link needs new input.
             if(u.st&(LIVE|UNPLUGGED))u.rejoin=false;
-            if(u.rejoin && u.ready && !c.buttons && !wait && !u.menu && !u.err &&
+            if(u.rejoin && u.ready && !c.buttons && !wait && !u.menu && !u.notice &&
                !(u.st&(LIVE|PAUSED)) && st!=POLL_BUSY && !confirm){
                 arm_result=cro141Call(RESUME_PC,observed,0);
                 if(arm_result==0){
@@ -898,6 +922,23 @@ int main(void) {
                     blocked_sticks=~0u;
                     confirm=false;
                 }
+            }
+        }
+        if(check_stop || (!u.launch && !u.err && u.notice)){
+            u.err=session_started ? finish_link(&log,&u,&saved,&session_started,END_CHANNELS) : 0;
+            if(u.err)stop_check=now();
+            if(!u.err){
+                if(bound && get(IDLE)==1){
+                    int result=release_guard(&log,&u);
+                    guard_held=result!=0;
+                    if(result)u.notice=result;
+                }
+                bound=false;
+                offline_settings(&u);
+                confirm=false;
+                retry=(Tap){0};
+                start_down=false;
+                paint=0;
             }
         }
         bool playing=!u.menu&&!u.err&&!u.launch&&(u.st&LIVE)&&!(u.st&PAUSED);
@@ -943,8 +984,7 @@ int main(void) {
         if(!playing || sample.valid)u.rates=sample;
 #endif
 #ifdef CROPAD_PAF
-        unsigned effects_choice=u.coloring ? u.draft_color : u.prefs.wave;
-        tilt_step(&tilt,!exiting && has_glints(page_for(&u)) && !(effects_choice&WAVE_STILL),t);
+        tilt_step(&tilt,!exiting && menu_motion(&u,page_for(&u)),t);
 #endif
         if(t-battery_at>=5000000u) {
             u.battery=scePowerGetBatteryLifePercent();

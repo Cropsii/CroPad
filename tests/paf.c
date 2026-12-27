@@ -14,6 +14,19 @@ static int sceMotionGetSensorState(SceMotionSensorState *out,int n){
 #include "paf_tilt.h"
 
 static void test_tilt(void){
+    UI ui={.prefs=defaults,.launch=1};
+    assert(!menu_motion(&ui,PAGE_SETTINGS));
+    ui.prefs.ds=1;
+    assert(!menu_motion(&ui,PAGE_SETTINGS));
+    ui.prefs.gyro=1;
+    assert(menu_motion(&ui,PAGE_SETTINGS) && !menu_motion(&ui,PAGE_LINK));
+    ui.labels.native=true;
+    assert(!menu_motion(&ui,PAGE_EDITOR));
+    ui.labels.native=false;
+    ui.prefs.wave|=WAVE_STILL;
+    assert(!menu_motion(&ui,PAGE_SETTINGS));
+    ui.coloring=true;
+    assert(menu_motion(&ui,PAGE_COLORS));
     assert(has_glints(PAGE_SETTINGS) && has_glints(PAGE_EDITOR));
     assert(has_glints(PAGE_ICONS) && has_glints(PAGE_COLORS));
     assert(!has_glints(PAGE_LINK) && !has_glints(PAGE_TEXT) &&
@@ -194,10 +207,15 @@ int main(int argc,char **argv){
         if(!record){
             u.prefs.ds=1;CHECK(SETTINGS);
             u.prefs.gyro=1;u.saved=true;CHECK(SETTINGS);
-            u.bt_unavailable=true;CHECK(SETTINGS);
+            u.notice=-102;CHECK(SETTINGS);
             assert(strstr(captions[W_detail],"START") && strstr(captions[W_detail],"Bluetooth"));
             assert(!strcmp(captions[W_footer2],ru ? "Повторить" : "Retry"));
-            u.bt_unavailable=false;
+            const int problems[]={STORAGE_ERROR,LOCK_HELD,-105,-106,-107,-101,-117,-119,-120,-112};
+            for(unsigned k=0;k<sizeof problems/sizeof *problems;k++){
+                u.notice=problems[k];CHECK(SETTINGS);
+                assert(*captions[W_detail] && !strcmp(captions[W_footer2],ru ? "Повторить" : "Retry"));
+            }
+            u.notice=0;
             u.menu=true;CHECK(SETTINGS);
             u.menu=u.saved=false;
             u.prefs.ds=u.prefs.gyro=0;

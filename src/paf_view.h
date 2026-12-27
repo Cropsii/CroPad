@@ -107,7 +107,8 @@ static void native_menu(const UI *u,bool ru) {
     }
     native_list(NROWS,profiles ? -1 : u->row);
     native_text(W_hint,u->record_error ? tr(ru,"Save failed","Ошибка сохранения") :
-        u->bt_unavailable ? tr(ru,"Bluetooth unavailable","Bluetooth недоступен") :
+        u->notice==-102 ? tr(ru,"Bluetooth unavailable","Bluetooth недоступен") :
+        u->notice ? tr(ru,"Connection paused","Подключение прервано") :
         u->no_front ? tr(ru,"Touchscreen unavailable","Экран не отвечает") :
         u->no_back ? tr(ru,"Rear panel unavailable","Задняя панель недоступна") :
         profiles ? tr(ru,"Game profiles","Профили игр") :
@@ -118,7 +119,7 @@ static void native_menu(const UI *u,bool ru) {
                     u->row==2 ? tr(ru,"Bottom left","Слева внизу") :
                                 tr(ru,"Bottom right","Справа внизу")) :
         v->slot ? slot_name(v,ru) : tr(ru,"Input test","Проверка кнопок"));
-    native_text(W_detail,u->bt_unavailable ? tr(ru,"Turn on Bluetooth, then press START","Включи Bluetooth и нажми START") :
+    native_text(W_detail,u->notice ? startup_error(ru,u->notice) :
         profiles ? (v->slot ? slot_name(v,ru) : tr(ru,"Labels and L / R layout","Подписи и раскладка L / R")) :
         u->menu ? tr(ru,"△   Disconnect","△   Отключить") :
         u->saved ? tr(ru,"Hold △ to forget PC","Удерживай △, чтобы забыть ПК") :
@@ -132,7 +133,7 @@ static void native_menu(const UI *u,bool ru) {
                                    tr(ru,"×  Change","×  Изменить"));
     native_text(W_start,"START");
     native_text(W_footer2,u->menu ? tr(ru,"Resume","Вернуться") :
-        u->bt_unavailable ? tr(ru,"Retry","Повторить") :
+        u->notice ? tr(ru,"Retry","Повторить") :
         u->saved ? tr(ru,"My PC","Мой ПК") : tr(ru,"Connect","Подключить"));
 }
 
@@ -260,7 +261,8 @@ static void native_present(const UI *u) {
         native_text(W_message4,tr(ru,"Hold SELECT + START to exit","Для выхода удерживай SELECT + START"));
         native_progress(W_progress,info.total ? info.left*100/info.total : -1);
         native_text(W_back,u->launch || u->err ? NULL : tr(ru,"△  Back","△  Назад"));
-        native_text(W_search,u->launch || u->err ? NULL : tr(ru,"□  Search again","□  Новый поиск"));
+        native_text(W_search,u->err && !info.recovery ? tr(ru,"×  Check again","×  Проверить") :
+                    u->launch || u->err ? NULL : tr(ru,"□  Search again","□  Новый поиск"));
         break;
     }
     }

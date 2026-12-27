@@ -76,9 +76,12 @@ static void finish_stop(void){
         deferred=(SceBtEvent){0};forget();active=STOPPED;
     }
 }
-static int mock_bt_config,mock_idle_timeout;
+static int mock_bt_config,mock_idle_timeout,mock_scan_error,mock_poll_error,mock_open_error,mock_busy;
 int cro141Call(int op,u32 b,u32 a){
     clock_us=us;
+    if(op==OPEN && mock_open_error)return mock_open_error;
+    if(op==POLL && mock_poll_error)return mock_poll_error;
+    if(op==IDLE && mock_busy)return 0;
     if(op==IDLE && mock_idle_timeout && active==STOPPING)return 0;
     if(op==IDLE)finish_stop();
     int r=dispatch(op,b,a);
@@ -89,6 +92,10 @@ int cro141Call(int op,u32 b,u32 a){
         if(b==BT_SCAN)scanning=!dial.once;
         if(b==BT_COMMIT){if(dial.once)previous.since=clock_us;scan_start=heartbeat=clock_us;active=RUNNING;}
         init_request=0; ++next_stage;init_result=0;
+        if(b==BT_SCAN && mock_scan_error){
+            init_result=session_error=mock_scan_error;
+            active=STOPPING;
+        }
         if(b==BT_CONFIG && mock_bt_config){
             init_detail=mock_bt_config==-102 ? 0 : (u32)mock_bt_config;
             init_result=session_error=mock_bt_config;

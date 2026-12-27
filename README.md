@@ -1,6 +1,6 @@
-# CroPad
+# CroPad — PS Vita Bluetooth controller for Windows PC
 
-Use your **PS Vita as a Bluetooth gamepad for Windows**. CroPad uses the Vita's built-in Bluetooth Classic radio. You don't need Wi-Fi, a dongle on the Vita or a companion app on your PC.
+Use your **PlayStation Vita as a wireless gamepad for PC**. This PS Vita homebrew app connects directly over Bluetooth in standard HID or experimental DualShock 4 (DS4) mode. No Wi-Fi, extra hardware on the Vita or PC companion app required.
 
 **[Download CroPad.vpk](https://github.com/Cropsii/CroPad/releases/latest/download/CroPad.vpk)** · [Release notes](https://github.com/Cropsii/CroPad/releases/latest) · [SHA256SUMS](https://github.com/Cropsii/CroPad/releases/latest/download/SHA256SUMS) · [Русский](README.ru.md)
 
@@ -22,7 +22,9 @@ New installations start in Classic. Select **Theme → Vita**, hold **SELECT + S
 
 **Color and motion.** In settings, press and release **SELECT** or tap **SELECT Color** in the top right. Pick [one of 12 colors](docs/images/wave-colors.png). Move a stick or drag a finger across the screen to see the waves react. **□** pauses or resumes the animation, **×** applies your choice and **○** cancels. The waves pause during gameplay and while the screen is blank.
 
-**Vita theme effects.** Tilt the Vita in menus to move a reflection along the top of each button. The background waves react when you switch menus. To turn off reflections and wave motion, press **SELECT**, toggle motion with **□** and apply with **×**. The in-game gyro setting is independent.
+**Tilt reflections.** Select **DS4** with **R** before connecting, then press **L** or tap **Gyro**. With the gyro on, tilt the Vita to move the highlights along the buttons. The gyro is off by default. CroPad stops sampling motion in HID mode and when the gyro is off. Waves still react to menu changes.
+
+To keep motion controls in games and turn off menu animation, press **SELECT**, pause motion with **□** and apply with **×**.
 
 During **DS4** play the screen edges glow in the lightbar color sent by your PC. The edges stay dark when the game sends no color.
 
@@ -76,11 +78,11 @@ The project owner has tested pairing and reconnecting on one modified Vita runni
 
 ## Installation
 
-1. If CroPad is running, hold **SELECT + START** to exit. Restart the Vita before upgrading.
+1. If CroPad is running, hold **SELECT + START** to exit. A clean update from v1.9.9 or v2.0.1 uses the same driver and needs no reboot.
 2. Enable Bluetooth in Vita settings. Disconnect other Bluetooth accessories and disable conflicting controller plugins.
 3. Transfer [CroPad.vpk](https://github.com/Cropsii/CroPad/releases/latest/download/CroPad.vpk) over USB or FTP to a folder such as `ux0:data/` or `uma0:VPK/`.
 4. Open the VPK in VitaShell and confirm installation. You can install over a previous version. CroPad needs no separate kernel plugin or taiHEN configuration changes.
-5. Launch CroPad from LiveArea. If you see **Previous session interrupted**, follow the [recovery steps](#troubleshooting).
+5. Launch CroPad from LiveArea. After an interrupted session, press **START** as usual.
 
 **Kernel module.** CroPad leaves the firmware and `config.txt` unchanged. The first connection attempt with **START** loads the module into RAM. A clean exit with **SELECT + START** removes the Bluetooth hook. The module stays idle in memory until reboot and CroPad can reuse it. Keep `cropadbt141.skprx` out of the boot configuration.
 
@@ -130,7 +132,9 @@ To forget the saved PC, hold **△** for 1.5 seconds in settings before connecti
 | Symptom | What to do |
 | --- | --- |
 | Bluetooth unavailable | Turn on Bluetooth in Vita settings, return to CroPad and press **START** or tap **Retry** in the Vita theme. Once the driver stops, you can also close the app here without a session warning. |
-| Previous session interrupted | After a crash, restart your Vita first. Hold **× for 2 seconds** on the warning screen, then press **START** in settings. This keeps your settings and saved PC. No need to open a log or delete files. |
+| Connection or search stopped | After cleanup you can change settings and press **START** to retry. CroPad checks the driver before reconnecting. |
+| Finishing the previous connection | Wait for settings to return automatically or press **×** to check now. If the driver stays stuck or CroPad reports an old driver, restart the Vita. |
+| Previous session interrupted | CroPad archives a recognized session record on **START**. If the record is damaged or unrecognized, hold **× for 2 seconds** on the warning screen to back it up. Your settings and saved PC are kept. |
 | Installation fails | Download the VPK again, check [SHA256SUMS](https://github.com/Cropsii/CroPad/releases/latest/download/SHA256SUMS) and transfer the intact file. |
 | Windows only lists a network device | Skip PAN. Start a new search, confirm with **×** when ready and check `joy.cpl`. |
 | Windows shows a connection but DS4 is not ready | Let CroPad retry automatically. If **Reconnect Vita** appears, press **×** to restart the Bluetooth link between this Vita and the saved PC. This can briefly interrupt their audio connection. Pairing is preserved. **□** starts a new search without requesting a disconnect. |
@@ -148,7 +152,7 @@ CroPad saves changes when you connect, disconnect or exit normally. After editin
 | `CroPad.cfg` | Controls, language, display and controller profile |
 | `CroPad.labels` | Six games, their labels and icons, the active slot and L/R layouts |
 | `CroPad.host` | **Keep private.** Contains your PC's Bluetooth address. |
-| `CroPad-2.0.1.log` | Diagnostics. The fallback folder is `uma0:data/`. |
+| `CroPad-2.0.2.log` | Diagnostics. The fallback folder is `uma0:data/`. |
 
 When reporting a problem, include your firmware, profile and steps to reproduce it. Remove personal information from any logs you share.
 

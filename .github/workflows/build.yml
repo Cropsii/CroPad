@@ -88,5 +88,5 @@ jobs:
             notes=(--notes-file "docs/releases/$tag.md")
           fi
           gh release create "$tag" dist/CroPad.vpk dist/SHA256SUMS \
-            --repo "$GH_REPO" --target "$GITHUB_SHA" --title "CroPad $tag" \
+            --repo "$GH_REPO" --target "$GITHUB_SHA" --title "CroPad $tag — PS Vita Bluetooth Gamepad for PC" \
             --latest "${notes[@]}"

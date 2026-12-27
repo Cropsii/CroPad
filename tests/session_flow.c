@@ -5,7 +5,8 @@
 #define TIMING_SIM 1
 #include "sim.h"
 #include "vita_ime.h"
-enum { RETRY, QUIT_OFF, STUCK, FOREIGN_GUARD, NEW_SEARCH, PAGE_BURST };
+enum { RETRY, QUIT_OFF, STUCK, FOREIGN_GUARD, NEW_SEARCH, PAGE_BURST, GYRO,
+       LATE_STOP, POLL_ERROR, SCAN_ERROR, OPEN_ERROR, BUSY_DRIVER, AUTO_STOP };
 static int scenario,guard=1,created;
 static int new_guard(void){
     if(scenario==FOREIGN_GUARD)return LOCK_HELD;
@@ -16,9 +17,11 @@ static int close_guard(void){
 }
 #undef begin_session
 #undef verify_session
+#undef check_session
 #undef end_session
 #define begin_session(x) new_guard()
 #define verify_session(x) (assert(guard),0)
+#define check_session(x) (guard ? LOCK_HELD : 0)
 #define end_session(x) close_guard()
 
 #ifdef VITA_SIM
@@ -80,7 +83,7 @@ static int get_fb(SceDisplayFrameBuf *fb){
 #define sceDisplayGetFrameBuf(out,mode) get_fb(out)
 int native_event(int current){
     int id=queued_touch;queued_touch=-1;
-    return current==PAGE_SETTINGS ? id : -1;
+    return current==PAGE_SETTINGS || current==PAGE_LINK ? id : -1;
 }
 void native_shutdown(void){
     assert(pthread_equal(display_thread,pthread_self()));
@@ -110,6 +113,59 @@ static int sceCtrlPeekBufferPositive(int port,SceCtrlData *c,int n){
     c->timeStamp=us;
     if(active==RUNNING)service(clock_us);
     if(frame==1)return 1;
+    if(scenario==AUTO_STOP){
+        if(frame==3){assert(guard && !cleanup && ended==1);mock_idle_timeout=0;}
+        if(frame>=80){
+            assert(!guard && cleanup==1 && ended==1 && !created && !scanning);
+            c->buttons=9;
+        }
+        return 1;
+    }
+    if(scenario==LATE_STOP){
+        if(frame<=3)assert(guard && !cleanup && opened==1 && active==STOPPING);
+        if(frame==3){
+            mock_idle_timeout=0;
+#ifdef VITA_SIM
+            assert(page==PAGE_LINK && strstr(captions[W_search],"Check"));
+            queued_touch=W_search;
+#else
+            c->buttons=SCE_CTRL_CROSS;
+#endif
+        }
+        if(frame==5){
+            assert(!guard && cleanup==1 && active==STOPPED);
+            mock_bt_config=0;
+            c->buttons=SCE_CTRL_START;
+        }
+        if(frame>=8){assert(guard && opened==2 && scanning);c->buttons=9;}
+        return 1;
+    }
+    if(scenario==OPEN_ERROR || scenario==BUSY_DRIVER){
+        if(frame<=5){
+            assert(!opened && !ended);
+            if(frame==2){mock_open_error=0;mock_busy=1;c->buttons=SCE_CTRL_START;}
+            if(frame==5){mock_busy=0;c->buttons=SCE_CTRL_START;}
+        }
+        if(frame>=8){assert(guard && opened==1 && scanning);c->buttons=9;}
+        return 1;
+    }
+    if(scenario==POLL_ERROR || scenario==SCAN_ERROR){
+        if(frame==2 && scenario==POLL_ERROR){
+            assert(guard && scanning && opened==1);mock_poll_error=-112;
+        }
+        if(frame==4){
+            assert(!guard && cleanup==1 && ended==1 && active==STOPPED);
+            mock_scan_error=mock_poll_error=0;
+#ifdef VITA_SIM
+            assert(page==PAGE_SETTINGS && !strcmp(captions[W_footer2],"Retry"));
+            queued_touch=W_footer2;
+#else
+            c->buttons=SCE_CTRL_START;
+#endif
+        }
+        if(frame>=8){assert(scanning && opened==2 && guard);c->buttons=9;}
+        return 1;
+    }
     if(scenario==NEW_SEARCH){
         if(frame==2){
             assert(dial.once && !scanning);
@@ -133,6 +189,24 @@ static int sceCtrlPeekBufferPositive(int port,SceCtrlData *c,int n){
     }
 #ifdef VITA_SIM
     if(frame==3)assert(page==PAGE_SETTINGS && !strcmp(captions[W_footer2],"Retry"));
+    if(scenario==GYRO){
+        if(frame==3){
+#ifdef DS_SIM
+            assert(sampling && sampled_motion>0);c->buttons=SCE_CTRL_LTRIGGER;
+#else
+            assert(!sampling && !sampled_motion);c->buttons=SCE_CTRL_RTRIGGER;
+#endif
+        }
+        if(frame==5){assert(!sampling && !atomic_load(&reflected));queued_touch=W_aux;}
+        if(frame==7){assert(sampling && atomic_load(&reflected));c->buttons=SCE_CTRL_RTRIGGER;}
+        if(frame==9){assert(!sampling && !atomic_load(&reflected));queued_touch=W_extra;}
+        if(frame==11){assert(sampling);queued_touch=W_palette;}
+        if(frame==13){assert(page==PAGE_COLORS);c->buttons=SCE_CTRL_SQUARE;}
+        if(frame==15){assert(!sampling);c->buttons=SCE_CTRL_CIRCLE;}
+        if(frame==17){assert(sampling);c->buttons=SCE_CTRL_LTRIGGER;}
+        if(frame>=19){assert(!sampling);c->buttons=9;}
+        return 1;
+    }
     if(scenario==PAGE_BURST){
         // Navigate much faster than the former 220 ms transform. Check the
         // page actually consumed by the display before sending the next key.
@@ -204,7 +278,11 @@ int main(int argc,char **argv){
     lookup=resolve_addr;bt_lock=enter_lock;bt_unlock=exit_lock;write_l2=fake_send;
     us=UINT32_MAX-900000u;
     mock_bt_config=-102;
-    mock_idle_timeout=scenario==STUCK;
+    mock_idle_timeout=scenario==STUCK || scenario==LATE_STOP || scenario==AUTO_STOP;
+    if(scenario>=POLL_ERROR && scenario!=AUTO_STOP)mock_bt_config=0;
+    if(scenario==SCAN_ERROR)mock_scan_error=-119;
+    if(scenario==OPEN_ERROR)mock_open_error=-101;
+    if(scenario==BUSY_DRIVER)mock_busy=1;
     if(scenario==NEW_SEARCH){mock_pc=(PC){123,0x45,load_prefs().ds};mock_bt_config=0;}
 #ifdef VITA_SIM
     display_thread=pthread_self();
@@ -212,13 +290,21 @@ int main(int argc,char **argv){
     assert(!run_app() && exited==1);
 #ifdef VITA_SIM
     assert(!sampling && !atomic_load(&reflected));
-    if(scenario==RETRY || scenario==PAGE_BURST)assert(sampled_motion>0);
+#ifdef DS_SIM
+    if(scenario==RETRY || scenario==PAGE_BURST || scenario==GYRO)assert(sampled_motion>0);
+#else
+    if(scenario!=GYRO)assert(!sampled_motion);
+#endif
 #endif
     if(scenario==RETRY){
         assert(opened==3 && ended==3 && created==2 && cleanup==3);
         assert(armed==1 && disconnect_calls==1 && valid_pc(mock_pc) && sent_count>0);
     }else if(scenario==NEW_SEARCH){
         assert(opened==3 && ended==3 && created==1 && cleanup==2 && !armed);
+    }else if(scenario==LATE_STOP || scenario==POLL_ERROR || scenario==SCAN_ERROR){
+        assert(opened==2 && ended==2 && created==1 && cleanup==2);
+    }else if(scenario==OPEN_ERROR || scenario==BUSY_DRIVER){
+        assert(opened==1 && ended==1 && created==(scenario==OPEN_ERROR) && cleanup==created+1);
     }else{
         assert(opened==1 && !created && !armed && !disconnect_calls);
         assert(cleanup==(scenario!=STUCK));
@@ -227,6 +313,11 @@ int main(int argc,char **argv){
     const char *names[]={"BT off twice, input loss, retry, play, short chord, connected exit",
         "quit with BT off","no retry or marker removal on shutdown timeout",
         "foreign marker blocks retry","manual search intent survives BT off",
-        "64 rapid settings, profile, icon and palette cycles with tilt, then clean exit"};
+        "64 rapid settings, profile, icon and palette cycles, then clean exit",
+        "gyro button, touch, HID, DS4 and wave preview start/stop one motion stream",
+        "late detach and in-app recovery without a second worker",
+        "runtime error to settings and retry","scan error to settings and retry",
+        "refused OPEN never stopped, retry only after idle","busy resident left alone until retry",
+        "delayed shutdown returns to settings automatically with just one END"};
     printf("OK %s\n",names[scenario]);
 }

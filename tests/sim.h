@@ -65,6 +65,9 @@ static int load_config(u8 *buf) {
 #define sceIoSync(...) 0
 #define sceIoWrite(...) (-1)
 #define verify_session(x) 0
+#ifndef LAUNCHER
+#define check_session(x) LOCK_HELD
+#endif
 #define begin_session(x) 0
 #define end_session(x) (++cleanup,0)
 static int noop(StartupLog* l,const char *s,...){return 0;}

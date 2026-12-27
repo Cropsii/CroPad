@@ -190,15 +190,16 @@ static void test_reset_files(void) {
     FILE *f = fopen(guard,"w");
     assert(f && fputs(old,f)>=0 && !fclose(f));
     assert(check_session(&issue)==LOCK_HELD);
+    assert(!launcher_session(&issue,false) && log_contains(guard,old));
     fail_rename = 1;
-    assert(reset_session(&issue)==STORAGE_ERROR && issue.code==-EACCES);
+    assert(launcher_session(&issue,true)==STORAGE_ERROR && issue.code==-EACCES);
     assert(check_session(&issue)==LOCK_HELD && log_contains(guard,old));
     fail_rename = 0;
     char existing[80];
     snprintf(existing,sizeof existing,"%s.%llu.bak",guard,sceKernelGetSystemTimeWide()+1);
     f = fopen(existing,"w");
     assert(f && fputs("earlier backup",f)>=0 && !fclose(f));
-    assert(!reset_session(&issue) && !issue.step && !check_session(&issue));
+    assert(!launcher_session(&issue,true) && !issue.step && !check_session(&issue));
     assert(log_contains(archived,old) && log_contains(existing,"earlier backup"));
     assert(!unlink(existing) && !unlink(archived));
     assert(!begin_session(&issue) && !verify_session(&issue));
@@ -208,6 +209,15 @@ static void test_reset_files(void) {
     bad_mount_sync = 0;
     assert(!reset_session(&issue) && !check_session(&issue));
     assert(!unlink(archived) && !loads && !starts && !handoffs);
+    const char *invalid[]={"CroPad/CRPD00365/1.a.0\n","CroPad/CRPD00365/1.5.0\nextra",
+        "CroPad/CRPD00364/1.5.0\n","CroPad/CRPD00365/1.5."};
+    for(unsigned i=0;i<sizeof invalid/sizeof *invalid;i++){
+        f=fopen(guard,"w");
+        assert(f && fputs(invalid[i],f)>=0 && !fclose(f));
+        assert(launcher_session(&issue,false)==LOCK_HELD && launcher_session(&issue,true)==LOCK_HELD);
+        assert(log_contains(guard,"CroPad/") && !unlink(guard));
+    }
+    puts("OK interrupted CroPad can reach settings, archive on START only, reject foreign and partial files");
     puts("OK reset previous and current versions without logs, backup collision, rename and sync retry");
 }
 
@@ -291,7 +301,7 @@ int main(void) {
     handoff_code = -42;
     assert(launch(&log, &issue, &seen) == -42 && loads == 1 && starts == 1 && handoffs == 1);
     assert(!access(guard, F_OK) && launch(&log, &issue, &seen) == LOCK_HELD);
-    assert(!end_session(&issue));
+    assert(!launcher_session(&issue,true) && log_contains(archived,SESSION_TAG) && !unlink(archived));
     assert(log_contains(log_ux, "DRIVER_LOAD OK") && log_contains(log_ux, "DRIVER_START OK"));
     assert(log_contains(log_ux, "LOAD_EXEC_RETURN ERROR 0xFFFFFFD6"));
 
