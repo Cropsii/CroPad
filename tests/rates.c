@@ -15,16 +15,11 @@ static void test_theme_boot(void){
     p.item[THEME]=VITA_THEME;
     assert(!try_native(&p,false,true,save_classic,&error));
     assert(p.item[THEME]==CLASSIC_THEME);
-    ThemeTrial t={0};
-    assert(trial_step(&t,0,true,1,1,2)==TRIAL_WAIT);
-    assert(trial_step(&t,1,true,0,1,2)==TRIAL_WAIT);
-    assert(trial_step(&t,2,true,1,1,2)==TRIAL_KEEP);
-    assert(trial_step(&t,12000000,true,0,1,2)==TRIAL_BACK);
     static u32 pixels[544*960];
     assert(!frame_has_content(pixels,960,544,960));
     for(unsigned i=0;i<544*960;i++)pixels[i]=i;
     assert(frame_has_content(pixels,960,544,960));
-    puts("OK Classic boot, one-shot PAF preview, L bypass, timeout and black frame rejection");
+    puts("OK Classic boot, staged PAF launch, L bypass and black frame rejection");
 }
 int main(void){
     test_theme_boot();

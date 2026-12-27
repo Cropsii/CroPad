@@ -18,7 +18,7 @@ typedef struct {
     u32 finger[2],feedback;
     bool sensor_error,saved,rejoin;
     int dial,dial_code;
-    int row,preview_seconds;
+    int row;
     bool coloring;
     u8 draft_color;
     uint16_t wave_x,wave_y;
@@ -59,7 +59,7 @@ static const char *value(Prefs p, int i, u8 swaps) {
     case TIMER: return times[ru][n];
     case LAYOUT: return layouts[swaps];
     case RATE: return rates[ru][n];
-    case THEME: return n==CLASSIC_THEME ? tr(ru,"Classic","Классика") : n==VITA_PREVIEW ? tr(ru,"Test Vita","Тест Vita") : "Vita";
+    case THEME: return n==CLASSIC_THEME ? tr(ru,"Classic","Классика") : "Vita";
     case LANGUAGE: return tr(ru,"English","Русский");
     default: return sides[ru][n];
     }

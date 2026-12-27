@@ -68,9 +68,8 @@ static int classic_return(StartupLog *log,Prefs p,int reason) {
 
 static bool paf_start(UI *u,StartupLog *log) {
 #ifdef LAUNCHER
-    // The launcher already saved Classic before dispatching a new trial.
-    bool preview=u->prefs.item[THEME]!=VITA_THEME;
-    if(preview)u->preview_seconds=PREVIEW_SECONDS;
+    // Classic remains on disk until the menu has presented a valid frame.
+    bool first_launch=u->prefs.item[THEME]!=VITA_THEME;
 #endif
     u->prefs.item[THEME]=VITA_THEME;
     if(!publish(u,false))return false;
@@ -83,28 +82,9 @@ static bool paf_start(UI *u,StartupLog *log) {
     log_after(log,"PAF_FRAME",0,now()-start);
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
 #ifdef LAUNCHER
-    if(preview){
-        ThemeTrial trial={.started=now()};
-        for(;;){
-            SceCtrlData c={0};
-            bool valid=sceCtrlPeekBufferPositive(0,&c,1)>0;
-            u32 time=now();
-            native_event(PAGE_SETTINGS); // Ignore touch until physical confirmation.
-            int step=trial_step(&trial,time,valid,c.buttons,SCE_CTRL_CROSS,SCE_CTRL_CIRCLE);
-            if(step==TRIAL_BACK || atomic_load(&paf_state)==PAF_FAILED)return false;
-            if(step==TRIAL_KEEP){
-                if(!store_prefs(u->prefs))return false;
-                u->preview_seconds=0;
-                break;
-            }
-            int seconds_left=PREVIEW_SECONDS-(time-trial.started)/1000000u;
-            if(seconds_left!=u->preview_seconds) {
-                u->preview_seconds=seconds_left;
-                publish(u,false);
-            }
-            sceKernelDelayThread(10000);
-        }
-    }
+    // Never consume menu events here. Circle and the Profiles touch target
+    // must work on the first launch just as on subsequent launches.
+    if(first_launch && !store_prefs(u->prefs))u->record_error=true;
 #endif
     return true;
 }

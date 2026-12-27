@@ -132,6 +132,28 @@ static void test_editor(void) {
     assert(key_at(KEY_X-1,KEY_Y)==-1 && key_at(KEY_X,KEY_Y+KEY_ROWS*KEY_H)==-1);
     puts("OK label editor, slot isolation, text input, touch, icon wrap, cancel and clear");
 }
+static void test_first_menu(void) {
+    for(int path=0;path<3;path++){
+        UI u={.prefs=defaults,.launch=1};
+        u.prefs.item[THEME]=VITA_THEME;
+        ListRepeat repeat={0};
+        bool start=false;
+        int tap=-1;
+        u32 action=SCE_CTRL_CIRCLE;
+        if(path==1)action=widget_action(&u,W_footer0,&start,&tap);
+        if(path==2){
+            list_input(&repeat,&u,SCE_CTRL_DOWN,SCE_CTRL_DOWN,0);
+            assert(u.row==1);
+            u.row=PROFILE_ROW;
+            action=list_input(&repeat,&u,SCE_CTRL_CROSS,SCE_CTRL_CROSS,8000u);
+        }
+        assert(open_profiles(&u,action) && page_for(&u)==PAGE_EDITOR && !start);
+        LabelBank bank=initial_labels;
+        edit_labels(&u.labels,&bank,false,SCE_CTRL_CIRCLE,false,-1);
+        assert(page_for(&u)==PAGE_SETTINGS && u.prefs.item[THEME]==VITA_THEME);
+    }
+    puts("OK first Vita menu input, Profiles via Circle, touch and Cross, back without changing theme");
+}
 static void test_paf_selection(void) {
     UI u={.prefs=defaults,.launch=1};
     bool start=false;
@@ -237,6 +259,7 @@ static void test_palette(void) {
 }
 int main(void){
     test_palette();
+    test_first_menu();
     test_paf_selection();
     test_layouts();test_icons();test_editor();
     UI ui={0}; StartupLog log={0}; bool bound=false;

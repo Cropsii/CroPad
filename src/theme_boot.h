@@ -3,10 +3,10 @@
 #include "settings.h"
 
 #define NATIVE_SELF "app0:native.self"
-enum { PAF_BOOT_US=6000000, PREVIEW_SECONDS=12 };
+enum { PAF_BOOT_US=6000000 };
 
 // Called only by the Classic launcher, before loading a Bluetooth driver.
-// A one-shot trial must leave a bootable preference on disk even if the
+// A first launch must leave a bootable preference on disk even if the
 // native executable never enters main. Never hide a session recovery screen.
 static inline bool try_native(Prefs *prefs,bool recovery,bool force_classic,
                               bool (*save)(Prefs),bool *save_failed) {
@@ -19,18 +19,6 @@ static inline bool try_native(Prefs *prefs,bool recovery,bool force_classic,
         return false;
     }
     return !recovery && !force_classic && choice==VITA_PREVIEW;
-}
-
-typedef struct { u32 started; bool released; } ThemeTrial;
-enum { TRIAL_WAIT, TRIAL_BACK, TRIAL_KEEP };
-static inline int trial_step(ThemeTrial *trial,u32 t,bool sampled,u32 buttons,
-                             u32 accept,u32 cancel) {
-    if(t-trial->started>=PREVIEW_SECONDS*1000000u)return TRIAL_BACK;
-    if(!sampled){trial->released=false;return TRIAL_WAIT;}
-    if(buttons==cancel)return TRIAL_BACK;
-    if(buttons==accept && trial->released)return TRIAL_KEEP;
-    trial->released=!buttons;
-    return TRIAL_WAIT;
 }
 
 // Check for an actual image after PAF starts presenting. Both a clear black

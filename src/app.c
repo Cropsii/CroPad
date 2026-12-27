@@ -313,6 +313,12 @@ static bool edit_labels(LabelView *v, LabelBank *bank, bool ru, u32 pressed, boo
     bank->games[v->slot-1]=v->game;
     return true;
 }
+static bool open_profiles(UI *u,u32 pressed){
+    if(pressed!=SCE_CTRL_CIRCLE)return false;
+    u->labels.open=true;
+    u->labels.row=0;
+    return true;
+}
 static void edit(UI *u,u32 pressed){
     if(pressed&SCE_CTRL_UP)u->row=(u->row+NROWS-1)%NROWS;
     if(pressed&SCE_CTRL_DOWN)u->row=(u->row+1)%NROWS;
@@ -480,6 +486,12 @@ int main(void) {
     u32 stats = 0;
     bool last_dark = false;
 #endif
+    u32 last=~0u;
+#if defined(CROPAD_PAF) && defined(LAUNCHER)
+    // Suppress only buttons already held before the menu became visible.
+    SceCtrlData initial={0};
+    if(sceCtrlPeekBufferPositive(0,&initial,1)>0)last=initial.buttons;
+#endif
     log_before(&log, "FIRST_FRAME");
 #ifdef CROPAD_PAF
     if(!paf_start(&u,&log))return classic_return(&log,u.prefs,-2);
@@ -500,7 +512,7 @@ int main(void) {
     bool palette_armed=false;
 #endif
     UI shown = u;
-    u32 last=~0u, paint=0, battery_at=now();
+    u32 paint=0, battery_at=now();
     Hold exit_key={0};
     bool first_ctrl=true, start_down=false;
     unsigned no_input=0;
@@ -612,10 +624,7 @@ int main(void) {
                 // The editor owns these presses, including the START release.
                 pressed=0;
                 start_tap=false;
-            } else if (pressed==SCE_CTRL_CIRCLE) {
-                u.labels.open=true;
-                u.labels.row=0;
-            } else {
+            } else if (!open_profiles(&u,pressed)) {
                 edit(&u,pressed);
                 if (bank.swaps[bank.slot]!=u.labels.swaps) {
                     bank.swaps[bank.slot]=u.labels.swaps;

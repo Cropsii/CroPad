@@ -54,7 +54,7 @@ static void native_menu(const UI *u,bool ru) {
         native_text(W_map0+i,label_button(i,v->swaps));
         native_mapping(W_map0+i,selected,!!(u->b&mask));
     }
-    native_text(W_palette,v->open || u->preview_seconds ? NULL : tr(ru,"SELECT  Color","SELECT  Цвет"));
+    native_text(W_palette,v->open ? NULL : tr(ru,"SELECT  Color","SELECT  Цвет"));
     bool profiles=!v->open && u->row==PROFILE_ROW;
     native_pressed(W_footer0,profiles);
     if (v->open) {
@@ -87,18 +87,15 @@ static void native_menu(const UI *u,bool ru) {
         return;
     }
     snprintf(s,sizeof s,"%s     %d%%",u->prefs.ds ? "DS4" : "HID",u->battery);
-    native_text(W_meta,u->preview_seconds ? NULL : s);
+    native_text(W_meta,s);
     snprintf(s,sizeof s,"CroPad    %s",tr(ru,"Settings","Настройки"));
-    if(u->preview_seconds)
-        snprintf(s,sizeof s,tr(ru,"×   Keep Vita      ○   Cancel      %d s","×   Оставить Vita      ○   Отмена      %d с"),u->preview_seconds);
     native_text(W_heading,s);
     for (int i=0;i<NROWS;i++) {
         const char *name=i<4 ? zone_names[label_index(i,v->swaps)] : row_name(ru,i);
         native_row(i,name,value(u->prefs,i,v->swaps));
     }
     native_list(NROWS,profiles ? -1 : u->row);
-    native_text(W_hint,u->preview_seconds ? tr(ru,"Check that you can see the menu","Проверь, что меню видно") :
-        u->record_error ? tr(ru,"Save failed","Ошибка сохранения") :
+    native_text(W_hint,u->record_error ? tr(ru,"Save failed","Ошибка сохранения") :
         u->no_front ? tr(ru,"Touchscreen unavailable","Экран не отвечает") :
         u->no_back ? tr(ru,"Rear panel unavailable","Задняя панель недоступна") :
         profiles ? tr(ru,"Game profiles","Профили игр") :
@@ -109,8 +106,7 @@ static void native_menu(const UI *u,bool ru) {
                     u->row==2 ? tr(ru,"Bottom left","Слева внизу") :
                                 tr(ru,"Bottom right","Справа внизу")) :
         v->slot ? slot_name(v,ru) : tr(ru,"Input test","Проверка кнопок"));
-    native_text(W_detail,u->preview_seconds ? tr(ru,"No response restores Classic","Без ответа вернётся классика") :
-        profiles ? (v->slot ? slot_name(v,ru) : tr(ru,"Labels and L / R layout","Подписи и раскладка L / R")) :
+    native_text(W_detail,profiles ? (v->slot ? slot_name(v,ru) : tr(ru,"Labels and L / R layout","Подписи и раскладка L / R")) :
         u->menu ? tr(ru,"△   Disconnect","△   Отключить") :
         u->saved ? tr(ru,"Hold △ to forget PC","Удерживай △, чтобы забыть ПК") :
                    tr(ru,"Tap again to change","Повторный тап меняет значение"));
@@ -119,9 +115,9 @@ static void native_menu(const UI *u,bool ru) {
                                                             tr(ru,"L   Gyro off","L   Гиро выкл."));
     native_text(W_footer0,profiles ? tr(ru,">  Profiles",">  Профили") : tr(ru,"○  Profiles","○  Профили"));
     native_text(W_footer1,tr(ru,"□  Reset","□  Сброс"));
-    native_text(W_confirm,u->preview_seconds ? NULL : profiles ? tr(ru,"×  Open","×  Открыть") :
+    native_text(W_confirm,profiles ? tr(ru,"×  Open","×  Открыть") :
                                                               tr(ru,"×  Change","×  Изменить"));
-    native_text(W_start,u->preview_seconds ? NULL : "START");
+    native_text(W_start,"START");
     native_text(W_footer2,u->menu ? tr(ru,"Resume","Вернуться") :
         u->saved ? tr(ru,"My PC","Мой ПК") : tr(ru,"Connect","Подключить"));
 }

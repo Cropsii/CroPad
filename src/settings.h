@@ -6,7 +6,7 @@ enum { REAR, FRONT, BOTH, NONE, NINPUT };
 enum { DEAD=4, TIMER, LAYOUT, RATE, THEME, LANGUAGE, NROWS };
 enum { ENGLISH, RUSSIAN };
 // CPD5 used 0 for the unverified native renderer. Only a confirmed selection
-// from CPD6 or later may start it again without a timed preview.
+// from CPD6 or later may start it again without staging a Classic fallback.
 enum { VITA_THEME, CLASSIC_THEME, VITA_PREVIEW };
 enum { WAVE_COLORS=12, WAVE_BLUE=7, WAVE_STILL=0x80 };
 typedef struct { u8 item[NROWS]; u8 ds,gyro,wave; } Prefs;
