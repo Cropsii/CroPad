@@ -2,6 +2,8 @@
 #pragma once
 #include "frames.h"
 #include "theme_boot.h"
+#include "paf_effects.h"
+#include "paf_tilt.h"
 
 // This code is linked only into native.self and live-paf.self. A stalled
 // framework cannot block the controls thread or the next Classic launch.
@@ -34,8 +36,13 @@ static void on_paf_frame(void *arg) {
     static unsigned frames_drawn;
     static Wave wave;
     static WaveInput input;
+    static Effects effects;
+    static int destination;
+    static u32 light;
     if(receive_frame(&scene)) {
-        input=wave_input(&scene.ui,scene.dark ? PAGE_DARK : page_for(&scene.ui));
+        destination=scene.dark ? PAGE_DARK : page_for(&scene.ui);
+        input=wave_input(&scene.ui,destination);
+        light=ds4_light(&scene.ui,destination);
         if(scene.dark)native_page(PAGE_DARK);
         else {
             native_present(&scene.ui);
@@ -45,7 +52,12 @@ static void on_paf_frame(void *arg) {
     }
     // Motion continues while the controller is idle, independent of snapshots.
     if(atomic_load(&paf_state)==PAF_READY) {
-        wave_frame(&wave,input,now());
+        u32 t=now();
+        bool animate=!(input.choice&WAVE_STILL);
+        fold_frame(&effects,destination,animate,t);
+        glint_frame(&effects,animate && panel_for(destination) ? atomic_load(&reflected) : 0);
+        rim_frame(&effects,light,t);
+        wave_frame(&wave,input,t);
         return;
     }
     if(atomic_load(&paf_state)!=PAF_START || !frames_drawn || ++frames_drawn<5)return;

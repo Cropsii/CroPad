@@ -31,6 +31,20 @@ typedef unsigned SceSize;
 static pthread_t display_thread,controls_thread;
 static atomic_bool render_due;
 static int shutdowns,joined,thread_status,queued_touch=-1;
+static int sampling,sampled_motion;
+// Glints and game input must never acquire two simultaneous motion streams.
+static int sample_motion(SceMotionSensorState *state){
+    assert(sampling);
+    sampled_motion++;
+    state->accelerometer.x=0.25f;
+    return 0;
+}
+#undef sceMotionStartSampling
+#undef sceMotionStopSampling
+#undef sceMotionGetSensorState
+#define sceMotionStartSampling() (assert(!sampling),sampling=1,0)
+#define sceMotionStopSampling() (assert(sampling),sampling=0)
+#define sceMotionGetSensorState(ptr,n) sample_motion(ptr)
 static int input_thread(SceSize size,void *arg);
 static void *controls(void *arg){
     thread_status=input_thread(0,arg);
@@ -167,6 +181,10 @@ int main(int argc,char **argv){
     display_thread=pthread_self();
 #endif
     assert(!run_app() && exited==1);
+#ifdef VITA_SIM
+    assert(!sampling && !atomic_load(&reflected));
+    if(scenario==RETRY)assert(sampled_motion>0);
+#endif
     if(scenario==RETRY){
         assert(opened==3 && ended==3 && created==2 && cleanup==3);
         assert(armed==1 && disconnect_calls==1 && valid_pc(mock_pc) && sent_count>0);

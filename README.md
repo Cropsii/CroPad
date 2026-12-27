@@ -22,6 +22,10 @@ New installations start in Classic. Select **Theme → Vita**, hold **SELECT + S
 
 **Color and motion.** In settings, press and release **SELECT** or tap **SELECT Color** in the top right. Pick [one of 12 colors](docs/images/wave-colors.png). Move a stick or drag a finger across the screen to see the waves react. **□** pauses or resumes the animation, **×** applies your choice and **○** cancels. The waves pause during gameplay and while the screen is blank.
 
+**Vita theme effects.** Tilt the Vita in menus to move a reflection along the top of each button. Profiles, icons and colors unfold from the screen edge. To turn off reflections, transitions and wave motion, press **SELECT**, toggle motion with **□** and apply with **×**. The in-game gyro setting is independent.
+
+During **DS4** play the screen edges glow in the lightbar color sent by your PC. The edges stay dark when the game sends no color.
+
 **Navigation.** Tap a control on the diagram or a row in the list to select it. Tap the selected row to change the value or edit a label. Hold **↓** to move down to **Profiles** and press **×** to open it. You can also press **○** from any settings row.
 
 ## Features
@@ -144,7 +148,7 @@ CroPad saves changes when you connect, disconnect or exit normally. After editin
 | `CroPad.cfg` | Controls, language, display and controller profile |
 | `CroPad.labels` | Six games, their labels and icons, the active slot and L/R layouts |
 | `CroPad.host` | **Keep private.** Contains your PC's Bluetooth address. |
-| `CroPad-1.9.9.log` | Diagnostics. The fallback folder is `uma0:data/`. |
+| `CroPad-2.0.0.log` | Diagnostics. The fallback folder is `uma0:data/`. |
 
 When reporting a problem, include your firmware, profile and steps to reproduce it. Remove personal information from any logs you share.
 

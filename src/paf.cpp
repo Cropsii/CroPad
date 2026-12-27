@@ -34,8 +34,10 @@ struct Row {char key[64],value[96]; int icon;};
 static graph::Surface *surfaces[W_COUNT];
 static Row rows[MAX_ROWS];
 static bool visible[W_COUNT], pressed[W_COUNT], wave_ready;
+static bool folding;
 
 static void decide(int32_t, Handler *, Event *, void *data) {
+    if (folding) return; // A moving target must not activate a different row.
     int id=(int)(uintptr_t)data;
     __atomic_store_n(&pending,(page<<16)|id,__ATOMIC_RELEASE);
 }
@@ -148,6 +150,7 @@ void native_visible(int id,int on) {
 }
 void native_page(int p) {
     if (page==p) return;
+    __atomic_store_n(&pending,0,__ATOMIC_RELEASE);
     // A black overlay in the scene can obscure the very first frame. Only
     // blank the background when the game explicitly requests a dark screen.
     if (p==PAGE_DARK) {
@@ -193,6 +196,31 @@ void native_progress(int id,int percent) {
     native_visible(id,percent>=0);
     if (percent>=0) static_cast<ProgressBar *>(widgets[id])->SetValue(percent>100 ? 100 : percent);
 }
+void native_hinge(int id,float qx,float qw,float y,float z,float opacity) {
+    // The VitaSDK PAF adapter wraps a single SceFQuaternion with no public
+    // component constructor. Copy the native xyzw layout without type punning.
+    SceFQuaternion raw={qx,0,0,qw};
+    alignas(16) math::quaternion rotation;
+    static_assert(sizeof rotation==sizeof raw,"PAF quaternion layout");
+    sce_paf_memcpy(&rotation,&raw,sizeof raw);
+    auto panel=widgets[id];
+    panel->SetQuat(rotation);
+    panel->SetPos(0.0f,y,z);
+    panel->SetMetaAlpha(opacity);
+    folding=qx>0.08f || qx< -0.08f;
+}
+void native_light(float red,float green,float blue) {
+    widgets[W_rim]->SetColor(red,green,blue,1.0f);
+}
+void native_glints(int on) {
+    graph::Surface *source=surfaces[W_glint_palette];
+    for (int id=W_glint_palette;id<=W_glint_pick3;id++) {
+        if (on && source && !surfaces[id] &&
+            widgets[id]->SetTexture(intrusive_ptr<graph::Surface>(source,true))>=0)
+            surfaces[id]=source;
+        native_visible(id,on && surfaces[id]);
+    }
+}
 int native_image(int id,int width,int height,const uint32_t *pixels) {
     // The plane owns its surface. A width multiple of 16 keeps rows aligned.
     native_visible(id,pixels!=nullptr);
@@ -235,6 +263,11 @@ static void loaded(Plugin *p) {
         visible[id]=true;
     }
     native_visible(W_wave,0);
+    native_visible(W_rim,0);
+    widgets[W_rim]->DisableEvent(EV_TOUCH | EV_POINT);
+    for (int id=W_glint_palette;id<=W_glint_pick3;id++)
+        widgets[id]->DisableEvent(EV_TOUCH | EV_POINT);
+    native_glints(0);
     plugin=p;
     row_list=static_cast<ListView *>(widgets[W_rows]);
     row_list->SetItemFactory(new Rows);

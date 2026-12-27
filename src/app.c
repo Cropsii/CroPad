@@ -525,6 +525,7 @@ int main(void) {
 
 #ifdef CROPAD_PAF
     publish(&u,false);
+    MenuTilt tilt={0};
     ListRepeat repeat={0};
     bool palette_armed=false;
 #endif
@@ -561,6 +562,7 @@ int main(void) {
             last=~0u;
             touched=true;
 #ifdef CROPAD_PAF
+            tilt_step(&tilt,false,t);
             repeat=(ListRepeat){0};
             palette_armed=false;
             native_event(page_for(&u));
@@ -688,6 +690,9 @@ int main(void) {
             }else{
                 u.launch=2;
                 present(&u);
+#ifdef CROPAD_PAF
+                tilt_step(&tilt,false,t);
+#endif
                 u.err=launch(&log,&u.io,&u.actual_fw);
                 u.launch=1;
                 if(!u.err)return 0;
@@ -896,6 +901,11 @@ int main(void) {
             }
         }
         bool playing=!u.menu&&!u.err&&!u.launch&&(u.st&LIVE)&&!(u.st&PAUSED);
+#ifdef CROPAD_PAF
+        // Release the menu sensor before starting DS4 sampling, even if
+        // the connection changes on the same tick as a menu dismissal.
+        if(playing)tilt_step(&tilt,false,t);
+#endif
         sensors_step(&motion,playing && u.prefs.ds && u.prefs.gyro &&
                      (u.feedback&0x1000000),t);
         u.sensor_error=motion.failed;
@@ -931,6 +941,10 @@ int main(void) {
         }
         Rates sample=measure(&meter,playing,t,c.timeStamp,tx);
         if(!playing || sample.valid)u.rates=sample;
+#endif
+#ifdef CROPAD_PAF
+        unsigned effects_choice=u.coloring ? u.draft_color : u.prefs.wave;
+        tilt_step(&tilt,!exiting && panel_for(page_for(&u)) && !(effects_choice&WAVE_STILL),t);
 #endif
         if(t-battery_at>=5000000u) {
             u.battery=scePowerGetBatteryLifePercent();
@@ -984,6 +998,9 @@ int main(void) {
 #endif
     }
     ime_finish(&u.labels);
+#ifdef CROPAD_PAF
+    tilt_step(&tilt,false,now());
+#endif
 #ifndef LAUNCHER
     sensors_step(&motion,false,now());
     if (bound) {

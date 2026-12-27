@@ -113,6 +113,8 @@ button(status, "back", 143, 508, 246)
 button(status, "search", 817, 508, 246)
 
 game = add(page, "plane", "game")
+# Ambient light sits behind every game control, including the touchpad.
+image(game, "rim", 480, 272, 960, 544)
 for i in range(4):
     x, y = 162+636*(i%2), 99+346*(i//2)
     button(game, f"zone{i}", x, y, 300, 174, caption=False)
@@ -134,6 +136,17 @@ button(game, "blank", 480, 503, 288, 53)
 text(game, "shortcut", 480, 441)
 text(game, "exit", 480, 494)
 add(page, "progressbar", "hold", 480, 530, 920, 24)
+
+# Append after the interactive IDs to preserve the contiguous picker grids.
+# A single shared highlight sits inside the upper lip of each PAF button.
+glints = []
+for group in (menu, colors, icons):
+    for b in group.findall("button"):
+        w, h = map(int, b.find("layout_hint").get("size").split(","))
+        name = "glint_" + b.get("id")
+        glints.append(name)
+        image(b, name, 480, 272 - h//2 + 8, w - 24, 10)
+assert glints[0] == "glint_palette" and glints[-1] == "glint_pick3"
 
 templates = ET.SubElement(root, "templatetable")
 for row_id, height in (("row", 41), ("action_row", 56)):

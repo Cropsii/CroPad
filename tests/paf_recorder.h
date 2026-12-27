@@ -14,12 +14,27 @@ static const int caption_width[]={
 };
 static unsigned checked[W_COUNT];
 static int page,record,profiles,fail_image=-1,pages_drawn;
+static int moving_panel,tint_updates,rim_uploads,glints_on,rim_on;
+static float rotation_x,rotation_w,panel_y,panel_z,opacity,rim_rgb[3];
+void native_hinge(int id,float x,float w,float y,float z,float alpha){
+    assert(id==W_menu||id==W_colors||id==W_picker);
+    assert(fabsf(x*x+w*w-1)<0.00001f && alpha>0 && alpha<=1);
+    moving_panel=id;rotation_x=x;rotation_w=w;panel_y=y;panel_z=z;opacity=alpha;
+}
+void native_glints(int on){glints_on=on;}
+void native_light(float red,float green,float blue){
+    rim_rgb[0]=red;rim_rgb[1]=green;rim_rgb[2]=blue;tint_updates++;
+    for(int i=0;i<3;i++)assert(rim_rgb[i]>=0 && rim_rgb[i]<=1);
+}
 static int row_icons[MAX_ROWS];
 static u32 symbols_drawn[W_COUNT];
 static char captions[W_COUNT][256];
 static const char *name(int id) {assert(id>=0 && id<W_COUNT);return names[id];}
 void native_page(int id) {pages_drawn++;page=id;if(record)printf("page %d\n",id);}
-void native_visible(int id,int on){if(record)printf("show %s %d\n",name(id),!!on);}
+void native_visible(int id,int on){
+    if(id==W_rim)rim_on=on;
+    if(record)printf("show %s %d\n",name(id),!!on);
+}
 void native_text(int id,const char *s){
     native_visible(id,s!=NULL);
     snprintf(captions[id],sizeof captions[id],"%s",s ? s : "");
@@ -41,6 +56,7 @@ void native_mapping(int id,int selected,int held){
 void native_progress(int id,int n){native_visible(id,n>=0);if(record)printf("progress %s %d\n",name(id),n);}
 int native_image(int id,int w,int h,const uint32_t *p){
     assert(w<=960 && h<=544 && !(w%16));
+    if(id==W_rim)rim_uploads++;
     if(id==W_diagram){
         assert(w==448 && h==192 && p);
         for(int y=20;y<=171;y++)

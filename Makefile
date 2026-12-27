@@ -61,7 +61,7 @@ build/live.self: src/app.c $(APP_HEADERS) build/stubs/libcropadbt141_stub.a
 	vita-elf-create build/live.elf build/live.velf
 	vita-make-fself -c build/live.velf $@
 build/native.self: src/app.c $(APP_HEADERS) $(PAF_LIB)
-	$(CC) $(C) -DCROPAD_PAF -DLAUNCHER $< $(PAF_LINK) $(LIBS) $(APP_LAUNCH) -o build/native.elf
+	$(CC) $(C) -DCROPAD_PAF -DLAUNCHER $< $(PAF_LINK) -lSceMotion_stub $(LIBS) $(APP_LAUNCH) -o build/native.elf
 	vita-elf-create build/native.elf build/native.velf
 	vita-make-fself -c build/native.velf $@
 build/live-paf.self: src/app.c $(APP_HEADERS) $(PAF_LIB) build/stubs/libcropadbt141_stub.a

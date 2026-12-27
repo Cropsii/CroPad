@@ -75,6 +75,15 @@ with zipfile.ZipFile(sys.argv[1]) as pkg:
                 layout.find(f".//*[@texture0='{style}']") is not None, style)
     require(len(layout.findall(".//button[@style='_common_default_style_button']")) >= 24,
             "firmware button styles")
+    for panel in ("menu", "colors", "picker"):
+        for b in layout.findall(f".//plane[@id='{panel}']/button"):
+            glint=b.find("plane[@id='glint_"+b.get("id")+"']/layout_hint")
+            require(glint is not None, "missing button glint")
+            w,h=map(int,b.find("layout_hint").get("size").split(","))
+            gw,gh=map(int,glint.get("size").split(","))
+            x,y=map(int,glint.get("pos").split(","))
+            require(2*abs(x)+gw<w and 2*abs(y)+gh<h,"glint outside button")
+    require(layout.find(".//plane[@id='game']/plane[@id='rim']") is not None,"DS4 rim")
     caption_style=layout.find(".//style_text[@id='button_text']/textobj")
     require(int(caption_style.get("font_size"))<=18 and caption_style.get("word_wrap")=="0"
             and caption_style.get("ellipsis")=="1", "native button font and overflow")
@@ -118,7 +127,8 @@ for name in ("launch", "live", "native", "live-paf"):
         require(b"app0:/cropad.rco" in program and all(api in symbols for api in
                 ("sceSysmoduleLoadModuleInternalWithArg", "Framework3Run", "ListView10InsertCell",
                  "MainThreadCallList", "sceDisplayGetFrameBuf", "Plugin8PageOpen", "Plugin12TemplateOpen",
-                 "sceImeOpen","sceImeUpdate","sceImeClose")), name+" native UI")
+                 "sceImeOpen","sceImeUpdate","sceImeClose","SetQuat","SetMetaAlpha",
+                 "sceMotionStartSampling","sceMotionGetSensorState","sceMotionStopSampling")), name+" native UI")
     else:
         require("sceImeOpen" not in symbols and "sce_paf_" not in symbols and "Framework3Run" not in symbols,
                 name+" Classic must boot independently")
