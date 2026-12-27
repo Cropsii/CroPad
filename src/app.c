@@ -184,6 +184,10 @@ static int open_bluetooth(StartupLog *log, UI *u,PC saved) {
                 rc = get(INIT_RESULT);
             } while (rc == INIT_BUSY && now() - started < 5000000);
             detail = (unsigned)get(INIT_DETAIL);
+            // This probe runs before registering a callback or opening a
+            // channel. A configuration read can itself fail while BT is off.
+            if(step==BT_CONFIG && (rc==-102 || (rc<0 && rc!=-119 && (u32)rc==detail)))
+                u->bt_unavailable=true;
             if (rc == INIT_BUSY)
                 rc = -119;
         }
@@ -209,13 +213,22 @@ static int stop_bluetooth(StartupLog *log,bool release_pc) {
             break;
         sceKernelDelayThread(10000);
     }
-    if (rc == 0)
+    if (rc >= 0 && rc != 1)
         rc = -117;
     if (log_after(log, "DRIVER_IDLE", rc, rc < 0 ? (unsigned)get(LASTERR) : 0) < 0 && rc == 1)
         return STORAGE_ERROR;
     if (rc==1 && release_pc)
         log_after(log,"PC_DISCONNECT",get(PC_DISCONNECT),(unsigned)get(MEDIA_REFUSALS));
     return rc == 1 ? 0 : rc;
+}
+static int release_guard(StartupLog *log,UI *u) {
+    if(log_before(log,"GUARD_REMOVE")<0){
+        u->io=log->error;
+        return STORAGE_ERROR;
+    }
+    int rc=end_session(&u->io);
+    log_file_result(log,"GUARD_REMOVE",rc,u->io);
+    return rc;
 }
 #endif
 
@@ -472,7 +485,7 @@ int main(void) {
     Sensors motion={0};
     bool lock_touch=true,charging=scePowerIsBatteryCharging()>0;
     bool swallow=true;
-    bool auto_open=!u.err;
+    bool auto_open=!u.err,new_search=false;
     bool confirm=false;
     u32 blocked_zones=0,blocked_sticks=~0u,observed=0,confirm_generation=0;
     Shortcut shortcut={0};
@@ -536,9 +549,17 @@ int main(void) {
             sampled=1;
         }
         if (sampled < 1) {
+            // System settings can take the pad for longer than a game can
+            // tolerate. Discard half-finished shortcuts across that gap.
+            start_down=clearing=false;
+            clear_host=exit_key=(Hold){0};
+            u.hold=0;
+            last=~0u;
+            touched=true;
 #ifdef CROPAD_PAF
             repeat=(ListRepeat){0};
             palette_armed=false;
+            native_event(page_for(&u));
 #endif
 #ifdef LAUNCHER
             reset_key = (Hold){0};
@@ -556,7 +577,7 @@ int main(void) {
                 shortcut=(Shortcut){0};
             }
 #endif
-            if(++no_input>=125)break;
+            if(u.launch!=1 && ++no_input>=125)break;
             sceKernelDelayThread(4000);
             continue;
         }
@@ -671,11 +692,17 @@ int main(void) {
 #else
         bool wake=false;
         bool restart=!u.err&&u.launch==1&&start_tap;
-        if (restart && labels_dirty && !store_settings(u.prefs,&bank,true)) {
-            restart=false;
-            u.record_error=true;
+        if(restart){
+            // This process already has the edited settings in memory. A
+            // failed preference write can be retried on disconnect/exit.
+            u.record_error=!store_settings(u.prefs,&bank,labels_dirty);
+            if(!u.record_error)labels_dirty=false;
+            u.err=begin_session(&u.io);
+            log_file_result(&log,"GUARD_CREATE",u.err,u.io);
+            if(!u.err)u.err=driver_ready(&log,&u,&bound);
+            if(u.err)restart=false;
         }
-        bool cancel=false,new_search=false;
+        bool cancel=false;
         bool waiting=!u.err&&!u.launch&&!u.menu&&!exiting&&!short_combo&&
                      !swallow&&!(u.st&LIVE)&&!display.dark;
         if(!u.err&&!u.launch&&short_combo){
@@ -715,7 +742,12 @@ int main(void) {
                 // forgets the PC or changes profile before leaving settings.
                 session_started=false;
                 u.record_error=!wrote;
-                if(cancel&&!store_settings(u.prefs,&bank,labels_dirty))u.record_error=true;
+                if(cancel){
+                    new_search=false;
+                    if(!store_settings(u.prefs,&bank,labels_dirty))u.record_error=true;
+                    u.err=release_guard(&log,&u);
+                    bound=false;
+                }
                 u.rejoin=false;u.dial=0;u.dial_code=0;
                 u.launch=1;
                 u.st=u.ready=0;
@@ -725,6 +757,7 @@ int main(void) {
         }
         if(auto_open||restart){
             auto_open=false;
+            u.bt_unavailable=false;
             u.launch=2;
             u.ready=u.st=u.scan=0;
             u.saved=valid_pc(saved)&&saved.profile==u.prefs.ds;
@@ -751,7 +784,19 @@ int main(void) {
             if(u.err){
                 int stopped=stop_bluetooth(&log,false);
                 if(stopped<0)u.err=stopped;
-            }
+                else {
+                    session_started=false;
+                    if(u.bt_unavailable && u.err!=STORAGE_ERROR){
+                        // Leave no interrupted-session warning if the user
+                        // closes CroPad in order to enable Bluetooth.
+                        u.err=release_guard(&log,&u);
+                        bound=false;
+                        u.launch=1;
+                        u.rejoin=false;
+                        u.dial=D_IDLE;
+                    }
+                }
+            }else new_search=false;
         }
         if (!u.launch && !u.err) {
             blocked_zones&=zones;
@@ -939,7 +984,7 @@ int main(void) {
     if (bound) {
         int final_tx=get(REPORTS);
         if(final_tx>0 && (unsigned)final_tx>max_tx)max_tx=final_tx;
-        rc = stop_bluetooth(&log,session_started);
+        rc = session_started ? stop_bluetooth(&log,true) : 0;
         // Persist after the worker stops. No disk sync on the input path.
         if (session_started) {
             save_window(&log);
@@ -955,13 +1000,7 @@ int main(void) {
         }
         if (rc == STORAGE_ERROR)
             u.io = log.error;
-        if (rc == 0 && log_before(&log, "GUARD_REMOVE") == 0) {
-            rc = end_session(&u.io);
-            log_file_result(&log, "GUARD_REMOVE", rc, u.io);
-        } else if (rc == 0) {
-            rc = STORAGE_ERROR;
-            u.io = log.error;
-        }
+        if (rc == 0)rc=release_guard(&log,&u);
         if (rc < 0) {
             u.err = rc;
             u.hold = 0;
@@ -992,6 +1031,8 @@ int main(void) {
         log_after(&log, "TOUCH_STOP", rc, 0);
     }
     log_after(&log, "EXIT", 0, 0);
+#ifndef CROPAD_PAF
     sceKernelExitProcess(0);
+#endif
     return 0;
 }

@@ -53,13 +53,15 @@ image(page, "wave", 480, 272, 960, 544)
 menu = add(page, "plane", "menu")
 image(menu, "facekeys", 78, 32, 112, 32)
 text(menu, "heading", 151, 32, "title", 1)
-text(menu, "meta", 936, 32, "secondary", 2)
-button(menu, "palette", 665, 32, 224, 42)
+text(menu, "meta", 748, 32, "secondary", 2)
+text(menu, "gameMeta", 936, 32, "secondary", 2)
+palette = button(menu, "palette", 852, 32, 168, 42)
+palette.find("text").set("style", "secondary")
 # Both viewport edges are on 32px boundaries. Even the longest list fits.
 add(menu, "list_view", "rows", 244, 272, 452, 416)
 image(menu, "diagram", 716, 212, 448, 192)
-for i in range(4):
-    button(menu, f"map{i}", 652+128*(i%2), 176+72*(i//2), 118, 62)
+corners = [button(menu, f"map{i}", 652+128*(i%2), 176+72*(i//2), 118, 62)
+           for i in range(4)]
 button(menu, "map4", 564, 87, 116, 42)
 button(menu, "map5", 868, 87, 116, 42)
 text(menu, "hint", 716, 341, limit=444)
@@ -71,6 +73,12 @@ button(menu, "footer1", 362, 508, 218)
 button(menu, "footer2", 824, 508, 234)
 text(menu, "confirm", 550, 508, "secondary", limit=140)
 text(menu, "start", 662, 508, "secondary")
+# Keep the map button IDs contiguous. Place each symbol beside the label,
+# with the longer shoulder names using the space between the two buttons.
+for i, corner in enumerate(corners):
+    image(corner, f"mapIcon{i}", 446, 272)
+image(menu, "mapIcon4", 646, 87)
+image(menu, "mapIcon5", 786, 87)
 
 # Leave the middle of the screen open for the live preview.
 colors = add(page, "plane", "colors")
@@ -135,7 +143,12 @@ for row_id, height in (("row", 41), ("action_row", 56)):
     entry = ET.SubElement(item, "button", style="list_entry", id="entry")
     ET.SubElement(entry, "layout_hint", size=f"452, {height}")
     # Separate native labels keep both columns aligned without measuring spaces.
-    for field, edge, inset in (("cursor", 1, 8), ("key", 1, 32), ("value", 2, -18)):
+    right = -18
+    if row_id == "action_row":
+        icon = ET.SubElement(entry, "plane", style="surface", id="action_icon")
+        ET.SubElement(icon, "layout_hint", size="32, 32", pos="194, 0")
+        right = -60
+    for field, edge, inset in (("cursor", 1, 8), ("key", 1, 32), ("value", 2, right)):
         t = ET.SubElement(entry, "text", style="normal", id=field)
         ET.SubElement(t, "layout_hint", align=f"{edge}, 0", anchor=f"{edge}, 0",
                       adjust="2, 2", size="0, 0", pos=f"{inset}, 0")

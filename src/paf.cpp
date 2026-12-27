@@ -30,7 +30,8 @@ static Widget *text_targets[W_COUNT];
 static ListView *row_list;
 static int page, pending, selected=-1, row_count;
 static char labels[W_COUNT][256];
-struct Row {char key[64],value[96];};
+struct Row {char key[64],value[96]; int icon;};
+static graph::Surface *surfaces[W_COUNT];
 static Row rows[MAX_ROWS];
 static bool visible[W_COUNT], pressed[W_COUNT], wave_ready;
 
@@ -68,6 +69,18 @@ static void update_item(ListItem *item,int i) {
     label(key,rows[i].key);
     label(value,rows[i].value);
     label(cursor,active ? ">" : "");
+    // Recycled cells must lose the previous slot's icon, even when the
+    // caption stays the same. Share the diagram's texture with the row.
+    if (page==PAGE_EDITOR) {
+        Widget *icon=button->FindChild("action_icon");
+        int id=rows[i].icon;
+        if (icon) {
+            if (id>=W_mapIcon0 && id<=W_mapIcon5 && visible[id] && surfaces[id] &&
+                icon->SetTexture(intrusive_ptr<graph::Surface>(surfaces[id],true))>=0)
+                icon->Show();
+            else icon->Hide();
+        }
+    }
     cursor->SetColor(0.44f,0.80f,1.0f,1.0f);
     if (active) {
         key->SetColor(0.44f,0.80f,1.0f,1.0f);
@@ -101,10 +114,11 @@ public:
     void Stop(StopParam &p) override { p.list_item->Hide(); }
 };
 
-void native_row(int i,const char *key,const char *value) {
+void native_row(int i,const char *key,const char *value,int icon) {
     if (i<0 || i>=MAX_ROWS) return;
     Row &r=rows[i];
-    if (!sce_paf_strcmp(r.key,key) && !sce_paf_strcmp(r.value,value)) return;
+    if (r.icon==icon && !sce_paf_strcmp(r.key,key) && !sce_paf_strcmp(r.value,value)) return;
+    r.icon=icon;
     sce_paf_snprintf(r.key,sizeof r.key,"%s",key);
     sce_paf_snprintf(r.value,sizeof r.value,"%s",value);
     if (i<row_count) update_item(row_list->GetListItem(0,i),i);
@@ -179,24 +193,24 @@ void native_progress(int id,int percent) {
     native_visible(id,percent>=0);
     if (percent>=0) static_cast<ProgressBar *>(widgets[id])->SetValue(percent>100 ? 100 : percent);
 }
-void native_image(int id,int width,int height,const uint32_t *pixels) {
+int native_image(int id,int width,int height,const uint32_t *pixels) {
     // The plane owns its surface. A width multiple of 16 keeps rows aligned.
-    static graph::Surface *surfaces[W_COUNT];
     native_visible(id,pixels!=nullptr);
-    if (!pixels) return;
+    if (!pixels) return 1;
     if (!surfaces[id]) {
         intrusive_ptr<graph::Surface> tex(new graph::Surface(gutil::GetDefaultSurfacePool(),
             width,height,ImageMode_RGBA8888,ImageOrder_Linear,1,64,width*4,1,false),true);
-        if (!tex.get() || widgets[id]->SetTexture(tex)<0) { native_visible(id,0); return; }
+        if (!tex.get() || widgets[id]->SetTexture(tex)<0) { native_visible(id,0); return 0; }
         surfaces[id]=tex.get();
     }
     graph::Surface *s=surfaces[id];
     void *base=s->Lock();
-    if (!base) { native_visible(id,0); return; }
+    if (!base) { native_visible(id,0); return 0; }
     for (int i=0;i<height;++i)
         sce_paf_memcpy((uint8_t*)base+i*width*4,pixels+i*960,width*4);
     s->Unlock();
     if (id==W_wave) wave_ready=true;
+    return 1;
 }
 
 static void loaded(Plugin *p) {
@@ -239,6 +253,10 @@ static void loaded(Plugin *p) {
         bar->SetMaxValue(100);
     }
 
+}
+
+void native_shutdown(void) {
+    framework->RequestShutdown();
 }
 
 int native_run(NativeFrame frame,NativeStage stage) {

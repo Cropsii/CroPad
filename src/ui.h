@@ -16,7 +16,7 @@ typedef struct {
     LabelView labels;
     Rates rates;
     u32 finger[2],feedback;
-    bool sensor_error,saved,rejoin;
+    bool sensor_error,saved,rejoin,bt_unavailable;
     int dial,dial_code;
     int row;
     bool coloring;
@@ -225,7 +225,8 @@ static void settings_view(UI u) {
     const char *issue = u.record_error ? tr(ru,"Could not save changes","Не удалось сохранить изменения") :
         u.no_front ? tr(ru,"Touchscreen unavailable","Сенсорный экран недоступен") :
         u.no_back ? tr(ru,"Rear touch pad unavailable","Задняя панель недоступна") : NULL;
-    const char *status = u.row==THEME ? tr(ru,"Applies on next launch","После перезапуска") :
+    const char *status = u.bt_unavailable ? tr(ru,"Turn on Bluetooth, then press START","Включи Bluetooth и нажми START") :
+        u.row==THEME ? tr(ru,"Applies on next launch","После перезапуска") :
         !u.menu ? tr(ru,"D-pad to navigate and adjust","Выбор и настройка крестовиной") :
         u.st & LIVE ? tr(ru,"Input paused","Ввод приостановлен") :
         u.st & EXPIRED ? tr(ru,"Search ended","Поиск завершён") :
@@ -249,6 +250,7 @@ static void settings_view(UI u) {
     text(64,509,small,ALIGN_LEFT,INK,tr(ru,"Reset settings","Сброс настроек"));
     exit_hint(296,ru,false);
     const char *start = u.menu ? tr(ru,"Resume","Вернуться") :
+        u.bt_unavailable ? tr(ru,"Retry","Повторить") :
         u.saved ? tr(ru,"My PC","Мой ПК") : tr(ru,"Connect","Подключить");
     key(848-width(body,start),509,68,"START",GOLD);
     text(930,509,body,ALIGN_RIGHT,GOLD,start);

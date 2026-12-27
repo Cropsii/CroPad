@@ -1,3 +1,4 @@
+#pragma once
 // Host adapters for the actual live app loop, independent of the kernel mock.
 #include "ui.h"
 #include <assert.h>
@@ -41,6 +42,9 @@ static unsigned selected;
 static int load_config(u8 *buf) {
     Prefs p=defaults;
     p.item[RATE]=selected;
+#ifdef VITA_SIM
+    p.item[THEME]=VITA_THEME;
+#endif
 #ifdef DS_SIM
     p.ds=p.gyro=1;
 #endif
@@ -48,9 +52,9 @@ static int load_config(u8 *buf) {
     return CFG_SIZE;
 }
 #define sceIoOpen(...) 42
-#define sceIoRead(fd,buf,n) load_config(buf)
+#define sceIoRead(fd,buf,n) ((n)==CFG_SIZE+1 ? load_config(buf) : 0)
 #else
-#define sceIoOpen(...) (-1)
+#define sceIoOpen(...) IO_NOT_FOUND
 #define sceIoRead(...) (-1)
 #endif
 #define IO_NOT_FOUND (-2)
@@ -61,6 +65,7 @@ static int load_config(u8 *buf) {
 #define sceIoSync(...) 0
 #define sceIoWrite(...) (-1)
 #define verify_session(x) 0
+#define begin_session(x) 0
 #define end_session(x) (++cleanup,0)
 static int noop(StartupLog* l,const char *s,...){return 0;}
 #define log_before noop

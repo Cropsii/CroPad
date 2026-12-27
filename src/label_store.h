@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "labels.h"
+#include "record_file.h"
 
 #define LABEL_FILE "ux0:data/CroPad.labels"
 #define LABEL_TEMP LABEL_FILE ".new"
@@ -11,12 +12,10 @@ enum { CPL1_SIZE=4+1+GAME_SLOTS*(LABEL_BUTTONS+1)*(sizeof(Caption)+1)+1 };
 _Static_assert(sizeof(LabelBank)+5==CPL1_SIZE+GAME_SLOTS+1,
                "unexpected label padding");
 enum { LABEL_SIZE=4+sizeof(LabelBank)+1 };
-static bool read_labels(const char *path, LabelBank *bank) {
-    int fd=sceIoOpen(path,SCE_O_RDONLY,0);
-    if (fd<0) return false;
+static int read_labels(const char *path, LabelBank *bank) {
     u8 data[LABEL_SIZE+1];
-    int n=sceIoRead(fd,data,sizeof data);
-    if (sceIoClose(fd)<0) return false;
+    int n=read_record_file(path,data,sizeof data);
+    if (n<0) return -1;
     if (!(n==LABEL_SIZE && !memcmp(data,"CPL2",4)) &&
         !(n==CPL1_SIZE && !memcmp(data,"CPL1",4))) return false;
     if (data[n-1]!=cfg_check(data,n-1)) return false;
@@ -33,12 +32,22 @@ static bool read_labels(const char *path, LabelBank *bank) {
     *bank=copy;
     return true;
 }
+static bool labels_read_error;
 static void load_labels(LabelBank *bank) {
-    if (!read_labels(LABEL_FILE,bank) && !read_labels(LABEL_BACK,bank)) *bank=initial_labels;
+    int primary=read_labels(LABEL_FILE,bank);
+    if(primary<0)primary=read_labels(LABEL_FILE,bank);
+    labels_read_error=primary<0;
+    if(primary!=1){
+        int backup=read_labels(LABEL_BACK,bank);
+        if(backup<0)labels_read_error=true;
+        if(backup!=1)*bank=initial_labels;
+    }
 }
 static bool store_labels(const LabelBank *bank) {
+    if(labels_read_error)return false;
     LabelBank copy;
-    bool replace=read_labels(LABEL_FILE,&copy);
+    int replace=read_labels(LABEL_FILE,&copy);
+    if(replace<0)return false;
     if (replace && !memcmp(bank,&copy,sizeof copy)) return true;
     u8 data[LABEL_SIZE];
     memcpy(data,"CPL2",4);
@@ -50,7 +59,7 @@ static bool store_labels(const LabelBank *bank) {
     int sync=sceIoSyncByFd(fd,0);
     int closed=sceIoClose(fd);
     if (sync<0) sync=sceIoSync("ux0:",0);
-    if (n!=LABEL_SIZE || sync<0 || closed<0 || !read_labels(LABEL_TEMP,&copy) ||
+    if (n!=LABEL_SIZE || sync<0 || closed<0 || read_labels(LABEL_TEMP,&copy)!=1 ||
         memcmp(bank,&copy,sizeof copy)) return false;
     int rc=sceIoRemove(replace ? LABEL_BACK : LABEL_FILE);
     if (rc<0 && rc!=IO_NOT_FOUND) return false;

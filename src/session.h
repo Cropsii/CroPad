@@ -44,7 +44,6 @@ static int ensure_data_dir(const char *dir, FileIssue *issue) {
     return SCE_S_ISDIR(st.st_mode) ? 0 : file_problem(issue, "DATA_TYPE", (int)st.st_mode);
 }
 
-#ifdef LAUNCHER
 static const struct {
     const char *path, *legacy_tag;
 } guards[] = {
@@ -80,6 +79,7 @@ static int check_session(FileIssue *issue) {
     return 0;
 }
 
+#ifdef LAUNCHER
 // Explicit launcher recovery only. Keep the original marker for diagnostics.
 // The normal START path still checks the driver ABI and IDLE before opening BT.
 static int reset_session(FileIssue *issue) {
@@ -144,7 +144,8 @@ static int end_session(FileIssue *issue) {
     return rc < 0 ? rc : remove_session(issue);
 }
 
-#ifdef LAUNCHER
+// A retry from the live settings screen needs the same exclusive guard
+// as a fresh launch, even when the previous attempt never enabled Bluetooth.
 static int begin_session(FileIssue *issue) {
     int rc = ensure_data_dir(SESSION_DIR, issue);
     if (rc < 0)
@@ -172,4 +173,3 @@ static int begin_session(FileIssue *issue) {
     }
     return verify_session(issue);
 }
-#endif

@@ -60,6 +60,15 @@ with zipfile.ZipFile(sys.argv[1]) as pkg:
                 template+" columns and cursor")
     require(all(layout.find(f".//button[@id='map{i}']") is not None for i in range(6)),
             "hardware map buttons")
+    require(all(layout.find(f".//plane[@id='mapIcon{i}']") is not None for i in range(6))
+            and layout.find(".//template[@id='action_row']//plane[@id='action_icon']") is not None,
+            "profile icons on diagram and in action rows")
+    palette = layout.find(".//button[@id='palette']/layout_hint")
+    x,y = map(int,palette.get("pos").split(","))
+    w,h = map(int,palette.get("size").split(","))
+    meta = int(layout.find(".//text[@id='meta']/layout_hint").get("pos").split(",")[0])
+    require(x+w//2==456 and x-w//2>=meta+16 and 0<=272-y-h//2 and 272-y+h//2<64,
+            "palette aligned top right, clear of battery and shoulders")
     for style in ("_common_default_style_button", "_common_texture_list_70px",
                   "_common_texture_list_glow_70px", "button_text"):
         require(layout.find(f".//*[@style='{style}']") is not None or

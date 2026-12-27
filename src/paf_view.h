@@ -7,6 +7,7 @@
 
 _Static_assert((int)NROWS<=MAX_ROWS && (int)LABEL_BUTTONS<MAX_ROWS,"PAF list capacity");
 _Static_assert(W_map5-W_map0+1==LABEL_BUTTONS,"PAF control map");
+_Static_assert(W_mapIcon5-W_mapIcon0+1==LABEL_BUTTONS,"PAF map symbols");
 _Static_assert(ICON_PAGE==24 && W_cell23-W_cell0==46,"PAF icon grid");
 
 // Profiles is the last focus target in the left column, outside the list.
@@ -22,13 +23,18 @@ static int page_for(const UI *u) {
     return !u->launch && !u->err && (u->st&LIVE) ? PAGE_PLAY : PAGE_LINK;
 }
 
-static void native_art(int id,int icon) {
+static int native_art(int id,int icon) {
     static int last[W_COUNT];
-    if (last[id]==icon+1) return;
-    last[id]=icon+1;
-    rect(0,0,32,32,0);
-    if (icon) hint_icon(16,16,icon,INK,0);
-    native_image(id,32,32,icon ? screen[0] : NULL);
+    if (last[id]!=icon+1) {
+        rect(0,0,32,32,0);
+        if (icon) hint_icon(16,16,icon,INK,0);
+        if(!native_image(id,32,32,icon ? screen[0] : NULL)){
+            last[id]=0;
+            return -1;
+        }
+        last[id]=icon+1;
+    }
+    return icon ? id : -1;
 }
 
 static void native_menu(const UI *u,bool ru) {
@@ -48,24 +54,28 @@ static void native_menu(const UI *u,bool ru) {
         last_buttons=u->b;
         last_axes=u->a;
     }
+    int symbols[LABEL_BUTTONS];
     for(int i=0;i<LABEL_BUTTONS;i++) {
         bool selected=i==row || (!v->open && u->row==LAYOUT && i>=LABEL_L);
         u32 mask=i<4 ? masks[i] : 16u<<(i-LABEL_L);
         native_text(W_map0+i,label_button(i,v->swaps));
+        int icon=v->slot ? v->game.icon[label_index(i,v->swaps)] : 0;
+        symbols[i]=native_art(W_mapIcon0+i,icon);
         native_mapping(W_map0+i,selected,!!(u->b&mask));
     }
-    native_text(W_palette,v->open ? NULL : tr(ru,"SELECT  Color","SELECT  Цвет"));
+    native_text(W_palette,v->open ? NULL : tr(ru,"SELECT Color","SELECT Цвет"));
     bool profiles=!v->open && u->row==PROFILE_ROW;
     native_pressed(W_footer0,profiles);
     if (v->open) {
         native_text(W_heading,tr(ru,"Game profiles","Профили игр"));
         snprintf(s,sizeof s,"%s     %u / %d",slot_name(v,ru),v->slot,GAME_SLOTS);
-        native_text(W_meta,v->slot ? s : slot_name(v,ru));
-        native_row(0,tr(ru,"Game","Игра"),v->slot ? slot_name(v,ru) : tr(ru,"Enable labels","Включить подписи"));
+        native_text(W_meta,NULL);
+        native_text(W_gameMeta,v->slot ? s : slot_name(v,ru));
+        native_row(0,tr(ru,"Game","Игра"),v->slot ? slot_name(v,ru) : tr(ru,"Enable labels","Включить подписи"),-1);
         if (v->slot) for (int i=0;i<LABEL_BUTTONS;i++) {
             int k=label_index(i,v->swaps);
             const char *caption=action_text(&v->game,k,ru);
-            native_row(i+1,label_button(i,v->swaps),*caption ? caption : "—");
+            native_row(i+1,label_button(i,v->swaps),*caption ? caption : symbols[i]>=0 ? "" : "—",symbols[i]);
         }
         native_list(v->slot ? LABEL_BUTTONS+1 : 1,v->row);
         native_text(W_hint,row>=0 ? tr(ru,"Left / right   Icon","Влево / вправо   Значок") :
@@ -86,16 +96,18 @@ static void native_menu(const UI *u,bool ru) {
         native_text(W_footer2,row>=0 ? tr(ru,"Icon","Значок") : NULL);
         return;
     }
+    native_text(W_gameMeta,NULL);
     snprintf(s,sizeof s,"%s     %d%%",u->prefs.ds ? "DS4" : "HID",u->battery);
     native_text(W_meta,s);
     snprintf(s,sizeof s,"CroPad    %s",tr(ru,"Settings","Настройки"));
     native_text(W_heading,s);
     for (int i=0;i<NROWS;i++) {
         const char *name=i<4 ? zone_names[label_index(i,v->swaps)] : row_name(ru,i);
-        native_row(i,name,value(u->prefs,i,v->swaps));
+        native_row(i,name,value(u->prefs,i,v->swaps),-1);
     }
     native_list(NROWS,profiles ? -1 : u->row);
     native_text(W_hint,u->record_error ? tr(ru,"Save failed","Ошибка сохранения") :
+        u->bt_unavailable ? tr(ru,"Bluetooth unavailable","Bluetooth недоступен") :
         u->no_front ? tr(ru,"Touchscreen unavailable","Экран не отвечает") :
         u->no_back ? tr(ru,"Rear panel unavailable","Задняя панель недоступна") :
         profiles ? tr(ru,"Game profiles","Профили игр") :
@@ -106,7 +118,8 @@ static void native_menu(const UI *u,bool ru) {
                     u->row==2 ? tr(ru,"Bottom left","Слева внизу") :
                                 tr(ru,"Bottom right","Справа внизу")) :
         v->slot ? slot_name(v,ru) : tr(ru,"Input test","Проверка кнопок"));
-    native_text(W_detail,profiles ? (v->slot ? slot_name(v,ru) : tr(ru,"Labels and L / R layout","Подписи и раскладка L / R")) :
+    native_text(W_detail,u->bt_unavailable ? tr(ru,"Turn on Bluetooth, then press START","Включи Bluetooth и нажми START") :
+        profiles ? (v->slot ? slot_name(v,ru) : tr(ru,"Labels and L / R layout","Подписи и раскладка L / R")) :
         u->menu ? tr(ru,"△   Disconnect","△   Отключить") :
         u->saved ? tr(ru,"Hold △ to forget PC","Удерживай △, чтобы забыть ПК") :
                    tr(ru,"Tap again to change","Нажми ещё раз для смены"));
@@ -119,6 +132,7 @@ static void native_menu(const UI *u,bool ru) {
                                    tr(ru,"×  Change","×  Изменить"));
     native_text(W_start,"START");
     native_text(W_footer2,u->menu ? tr(ru,"Resume","Вернуться") :
+        u->bt_unavailable ? tr(ru,"Retry","Повторить") :
         u->saved ? tr(ru,"My PC","Мой ПК") : tr(ru,"Connect","Подключить"));
 }
 

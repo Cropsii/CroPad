@@ -1,59 +1,4 @@
-// Host recorder for layout checks without pretending to run the Vita library.
-#include <assert.h>
-#include "paf_view.h"
-static const char *names[]={
-#define WIDGET(name,parent,cap) #name,
-#include "widgets.inc"
-#undef WIDGET
-};
-static const int caption_width[]={
-#define WIDGET(name,parent,cap) cap,
-#include "widgets.inc"
-#undef WIDGET
-};
-static unsigned checked[W_COUNT];
-static int page,record,profiles;
-static const char *name(int id) {assert(id>=0 && id<W_COUNT);return names[id];}
-void native_page(int id) {page=id;if(record)printf("page %d\n",id);}
-void native_visible(int id,int on){if(record)printf("show %s %d\n",name(id),!!on);}
-void native_text(int id,const char *s){
-    native_visible(id,s!=NULL);
-    // Use the bundled 19px semibold metrics as a conservative check for
-    // native 18px labels. The PAF layout also constrains the actual text.
-    if(s && caption_width[id]){
-        if(width(body,s)>caption_width[id])
-            fprintf(stderr,"%s: %s (%d > %d)\n",name(id),s,width(body,s),caption_width[id]);
-        assert(width(body,s)<=caption_width[id]);
-        checked[id]++;
-    }
-    if(s){assert(strlen(s)<256);if(record)printf("text %s %s\n",name(id),s);}
-}
-void native_pressed(int id,int on){if(id==W_footer0)profiles=on;if(record)printf("press %s %d\n",name(id),!!on);}
-void native_mapping(int id,int selected,int held){
-    assert(id>=W_map0 && id<=W_map5);
-    if(record)printf("map %s %d %d\n",name(id),selected,held);
-}
-void native_progress(int id,int n){native_visible(id,n>=0);if(record)printf("progress %s %d\n",name(id),n);}
-void native_image(int id,int w,int h,const uint32_t *p){
-    assert(w<=960 && h<=544 && !(w%16));
-    if(id==W_diagram){
-        assert(w==448 && h==192 && p);
-        for(int y=20;y<=171;y++)
-            for(int x=94;x<=353;x++) assert(p[y*960+x]==0);
-    }
-    native_visible(id,p!=NULL);
-    if(!p||!record)return;
-    char path[128];snprintf(path,sizeof path,"build/%s.rgba",name(id));
-    FILE *f=fopen(path,"wb");assert(f);
-    for(int y=0;y<h;y++)assert(fwrite(screen[y],4,w,f)==(size_t)w);
-    fclose(f);
-    printf("image %s %s\n",name(id),path);
-}
-void native_row(int i,const char *key,const char *val){
-    assert(i<MAX_ROWS && strlen(key)<64 && strlen(val)<96);
-    if(record)printf("row %d %s %s\n",i,key,val);
-}
-void native_list(int n,int i){assert(i>=-1 && i<n && n<=MAX_ROWS);assert((i==-1)==!!profiles);if(record)printf("focus %d %d\n",n,i);}
+#include "paf_recorder.h"
 static void save_wave(const Wave *w) {
     wave_paint(w,WAVE_WIDTH,WAVE_HEIGHT);
     for(int y=0;y<WAVE_HEIGHT;y++)
@@ -109,10 +54,48 @@ static void test_waves(void) {
     puts("OK PAF wave motion, throttle, wrap, gestures, static, game, sleep and resume");
 }
 
+static void test_profile_symbols(void){
+    UI u={.prefs=defaults,.launch=1,.a=CENTER,.b=8u<<16};
+    LabelBank bank=initial_labels;
+    bank.slot=1;
+    select_game(&u.labels,&bank);
+    native_present(&u);
+    u32 bolt=symbols_drawn[W_mapIcon0];
+    assert(bolt && !symbols_drawn[W_mapIcon4]);
+    u.labels.open=true;
+    u.labels.swaps=SWAP_L;
+    native_present(&u);
+    assert(!symbols_drawn[W_mapIcon0] && symbols_drawn[W_mapIcon4]==bolt);
+    assert(row_icons[1]==-1 && row_icons[5]==W_mapIcon4);
+    assert(!*captions[W_meta] && !*captions[W_palette] && *captions[W_gameMeta]);
+    for(int i=0;i<LABEL_BUTTONS;i++)u.labels.game.icon[i]=i+1;
+    for(int s=0;s<=SWAP_BOTH;s++){
+        u.labels.swaps=s;
+        native_present(&u);
+        for(int i=0;i<LABEL_BUTTONS;i++){
+            assert(row_icons[i+1]==W_mapIcon0+i);
+            assert(symbols_drawn[W_mapIcon0+i]);
+            assert((symbols_drawn[W_mapIcon0+i]==bolt)==(label_index(i,s)==LABEL_L2));
+        }
+    }
+    // Same captions on another slot must not leave the old icons behind.
+    bank.slot=2;select_game(&u.labels,&bank);native_present(&u);
+    for(int i=0;i<LABEL_BUTTONS;i++)assert(!symbols_drawn[W_mapIcon0+i] && row_icons[i+1]==-1);
+    fail_image=W_mapIcon0;
+    bank.slot=1;select_game(&u.labels,&bank);native_present(&u);
+    assert(row_icons[1]==-1);
+    native_present(&u);
+    assert(row_icons[1]==W_mapIcon0 && symbols_drawn[W_mapIcon0]==bolt);
+    bank.slot=0;select_game(&u.labels,&bank);u.labels.open=false;
+    native_present(&u);
+    assert(!symbols_drawn[W_mapIcon0] && *captions[W_meta] && !*captions[W_gameMeta]);
+    puts("OK Vita profile icons: Isaac, four layouts, empty slots, upload retry and disabled labels");
+}
+
 int main(int argc,char **argv){
     if(argc>1 && !strcmp(argv[1],"--waves")){preview();return 0;}
     record=argc>1;
-    if(!record)test_waves();
+    if(!record){test_waves();test_profile_symbols();}
     Wave w={0};
     for(int ru=record;ru<2;ru++){
         UI u={.prefs=defaults,.launch=1,.battery=84,.a=CENTER,.b=8u<<16};
@@ -124,6 +107,10 @@ int main(int argc,char **argv){
         if(!record){
             u.prefs.ds=1;CHECK(SETTINGS);
             u.prefs.gyro=1;u.saved=true;CHECK(SETTINGS);
+            u.bt_unavailable=true;CHECK(SETTINGS);
+            assert(strstr(captions[W_detail],"START") && strstr(captions[W_detail],"Bluetooth"));
+            assert(!strcmp(captions[W_footer2],ru ? "Повторить" : "Retry"));
+            u.bt_unavailable=false;
             u.menu=true;CHECK(SETTINGS);
             u.menu=u.saved=false;
             u.prefs.ds=u.prefs.gyro=0;

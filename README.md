@@ -14,11 +14,11 @@ Use your **PS Vita as a Bluetooth gamepad for Windows**. CroPad uses the Vita's 
 
 *Screenshots show Classic with simulated input.*
 
-Test build 1.9.6 starts in Classic. Select **Theme → Vita** and reopen the app. CroPad saves the theme automatically once the menu appears. Hold **L** at launch to force Classic.
+Test build 1.9.7 starts in Classic. Select **Theme → Vita** and reopen the app. CroPad saves the theme automatically once the menu appears. Hold **L** at launch to force Classic.
 
 In the Vita theme, all ten rows stay visible. Tap a control on the diagram or a row to select it. Tap the selected row to change the value or edit a label. Tap ↑ or ↓ to move one row, or hold to repeat. Holding ↓ stops at **Profiles**. Press **×** to open it, or use **○** from any settings row.
 
-In the Vita theme, tap **Color** or release **SELECT** on the settings screen. Preview the 12 wave colors with the D-pad or touchscreen. Try moving a stick or dragging a finger across the preview. **□** freezes or resumes the waves, **×** applies the choice and **○** cancels. CroPad saves the color and motion setting with the other preferences on connect or normal exit. The animation stops during gameplay and screen blanking.
+In the Vita theme, tap **SELECT Color** in the top right or release **SELECT** on the settings screen. Preview the 12 wave colors with the D-pad or touchscreen. Try moving a stick or dragging a finger across the preview. **□** freezes or resumes the waves, **×** applies the choice and **○** cancels. CroPad saves the color and motion setting with the other preferences on connect or normal exit. The animation stops during gameplay and screen blanking.
 
 ## Features
 
@@ -32,7 +32,7 @@ In the Vita theme, tap **Color** or release **SELECT** on the settings screen. P
 
 **Use R to fire in Risk of Rain 2.** In settings, highlight **Physical L / R** and press **Right** once from the default. **L2 / R2** puts both triggers on the Vita buttons. L1 and R1 move to the upper touch corners. Choose **L1 / R2** to swap just the right side, **L2 / R1** for the left, or **L1 / R1** to restore the default. Keep the corresponding touch zones enabled to use both actions.
 
-**Save a layout for one game.** Press **○**, select a slot with **L / R**, then press **△** to cycle layouts. The diagram highlights the selected corner or shoulder. Labels and icons follow the action. The layout with labels off is saved separately. The example below uses custom labels.
+**Save a layout for one game.** Press **○**, select a slot with **L / R**, then press **△** to cycle layouts. The diagram highlights the selected corner or shoulder. The Vita theme shows assigned icons in both the profile list and the diagram. When you swap a shoulder and a trigger, the icon moves with its action. The layout with labels off is saved separately. The example below uses custom labels.
 
 ![Risk of Rain 2 example with Fire mapped to the right shoulder](docs/images/triggers.png)
 
@@ -119,6 +119,7 @@ To forget the saved PC, hold **△** for 1.5 seconds in settings before connecti
 
 | Symptom | What to do |
 | --- | --- |
+| Bluetooth unavailable | Turn on Bluetooth in Vita settings, return to CroPad and press **START** or tap **Retry** in the Vita theme. Once the driver stops, you can also close the app here without a session warning. |
 | Previous session interrupted | After a crash, restart your Vita first. Hold **× for 2 seconds** on the warning screen, then press **START** in settings. This keeps your settings and saved PC. No need to open a log or delete files. |
 | Installation fails | Download the VPK again, check [SHA256SUMS](https://github.com/Cropsii/CroPad/releases/latest/download/SHA256SUMS) and transfer the intact file. |
 | Windows only lists a network device | Skip PAN. Start a new search, confirm with **×** when ready and check `joy.cpl`. |
@@ -136,7 +137,7 @@ CroPad saves changes when you connect, disconnect or exit normally. After editin
 | `CroPad.cfg` | Controls, language, display and controller profile |
 | `CroPad.labels` | Six games, their labels and icons, the active slot and L/R layouts |
 | `CroPad.host` | **Keep private.** Contains your PC's Bluetooth address. |
-| `CroPad-1.9.6.log` | Diagnostics. The fallback folder is `uma0:data/`. |
+| `CroPad-1.9.7.log` | Diagnostics. The fallback folder is `uma0:data/`. |
 
 When reporting a problem, include your firmware, profile and steps to reproduce it. Remove personal information from any logs you share.
 

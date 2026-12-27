@@ -5,7 +5,7 @@
 
 // This code is linked only into native.self and live-paf.self. A stalled
 // framework cannot block the controls thread or the next Classic launch.
-enum { PAF_WAIT, PAF_START, PAF_READY, PAF_FAILED };
+enum { PAF_WAIT, PAF_START, PAF_READY, PAF_EXIT, PAF_SHUTDOWN, PAF_DONE, PAF_FAILED };
 static atomic_int paf_state;
 static StartupLog paf_log={.phase="UI"};
 static void paf_stage(const char *step,int result) {
@@ -21,6 +21,15 @@ static void present(const UI *ui) {
 #endif
 static void on_paf_frame(void *arg) {
     (void)arg;
+    // The last input snapshot can still be queued. Stop touching widgets
+    // before asking the framework to tear down the scene.
+    int state=atomic_load(&paf_state);
+    if(state==PAF_EXIT){
+        atomic_store(&paf_state,PAF_SHUTDOWN);
+        native_shutdown();
+        return;
+    }
+    if(state>=PAF_SHUTDOWN)return;
     Scene scene;
     static unsigned frames_drawn;
     static Wave wave;
@@ -45,7 +54,8 @@ static void on_paf_frame(void *arg) {
        out.pixelformat==SCE_DISPLAY_PIXELFORMAT_A8B8G8R8 &&
        frame_has_content(out.base,out.width,out.height,out.pitch)) {
         // The wallpaper alone must never pass the startup visibility test.
-        atomic_store(&paf_state,PAF_READY);
+        int starting=PAF_START;
+        atomic_compare_exchange_strong(&paf_state,&starting,PAF_READY);
     }
 }
 
@@ -93,6 +103,15 @@ static int app_loop(void);
 static int input_thread(SceSize size,void *arg) {
     (void)size;(void)arg;
     int rc=app_loop();
+    // Bluetooth, session marker, IME and settings have all been handled.
+    // Never call into PAF here, even when exiting from a blank screen.
+    int state=atomic_load(&paf_state);
+    while(state<PAF_EXIT && !atomic_compare_exchange_weak(&paf_state,&state,PAF_EXIT)){}
+    // Keep an escape hatch if the display thread has completely stalled.
+    for(int i=0;i<300;i++){
+        if(atomic_load(&paf_state)>=PAF_DONE)return rc;
+        sceKernelDelayThread(10000);
+    }
     sceKernelExitProcess(rc);
     return rc;
 }
@@ -104,9 +123,11 @@ int main(void) {
     // The controls thread has to submit the initial snapshot before Run.
     while(atomic_load(&paf_state)==PAF_WAIT)sceKernelDelayThread(1000);
     int rc=native_run(on_paf_frame,paf_stage);
-    paf_stage("PAF_RETURN",rc);
-    atomic_store(&paf_state,PAF_FAILED);
-    // The controls thread owns Bluetooth teardown and process replacement.
-    sceKernelWaitThreadEnd(tid,NULL,NULL);
-    return rc;
+    bool requested=atomic_load(&paf_state)==PAF_SHUTDOWN;
+    atomic_store(&paf_state,requested ? PAF_DONE : PAF_FAILED);
+    paf_stage(requested ? "PAF_SHUTDOWN" : "PAF_RETURN",rc);
+    int status=rc;
+    sceKernelWaitThreadEnd(tid,&status,NULL);
+    sceKernelExitProcess(status);
+    return status;
 }

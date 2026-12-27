@@ -271,6 +271,6 @@ int main(void){
     puts("OK incompatible and busy resident drivers never opened or stopped");
     assert(!run_app());
     assert(!screen_dark&&neutral_count==11&&detected==1);
-    assert(opened==2&&ended==2&&armed==2&&cleanup==1&&exited==1);
+    assert(opened==2&&ended==2&&armed==2&&cleanup==2&&exited==1);
     puts("OK live app: confirm, black screen/wake, menu neutral, remap, disconnect, reconnect, exit");
 }
