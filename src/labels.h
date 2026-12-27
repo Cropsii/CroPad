@@ -71,7 +71,8 @@ typedef struct {
     GameLabels game;
     Caption draft;
     u8 slot, row, cursor, swaps;
-    bool open, typing, picking, russian, uppercase;
+    bool open, typing, picking, russian, uppercase, native, invalid;
+    u8 caret_byte;
 } LabelView;
 
 static inline void select_game(LabelView *v, const LabelBank *bank) {

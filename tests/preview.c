@@ -45,6 +45,8 @@ int main(int argc,char **argv){
  if(argc>1&&!strcmp(argv[1],"known")){u.launch=1;u.saved=true;}
  if(argc>1&&!strcmp(argv[1],"reconnect")){u.saved=u.rejoin=true;u.st=RETURNING;u.remaining=18;u.dial=D_CTRL;}
  if(argc>1&&!strcmp(argv[1],"nopair")){u.saved=u.rejoin=true;u.st=RETURNING;u.dial=D_FAILED;u.dial_code=(int)0x802f0202u;}
+ u.prefs.item[THEME]=CLASSIC_THEME;
+ if(argc>1&&!strcmp(argv[1],"theme")){u.launch=1;u.row=THEME;}
  if(argc>2&&!strcmp(argv[2],"ru"))u.prefs.item[LANGUAGE]=RUSSIAN;
  if(argc>1&&!strcmp(argv[1],"language")){u.launch=1;u.row=LANGUAGE;}
  if(argc>1&&!strcmp(argv[1],"menu")){u.menu=true;u.st=LIVE;u.prefs.ds=1;u.prefs.gyro=1;u.b|=128;u.a=STICKS(194,40,33,124);}

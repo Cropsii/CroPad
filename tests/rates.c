@@ -1,9 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sampling.h"
 #include "settings.h"
+#include "theme_boot.h"
 #include <assert.h>
 #include <stdio.h>
+static bool save_classic(Prefs p){return p.item[THEME]==CLASSIC_THEME;}
+static void test_theme_boot(void){
+    Prefs p=defaults;
+    bool error=false;
+    assert(!try_native(&p,false,false,save_classic,&error));
+    advance(&p,THEME,1);
+    assert(try_native(&p,false,false,save_classic,&error));
+    assert(!error && p.item[THEME]==CLASSIC_THEME);
+    p.item[THEME]=VITA_THEME;
+    assert(!try_native(&p,false,true,save_classic,&error));
+    assert(p.item[THEME]==CLASSIC_THEME);
+    ThemeTrial t={0};
+    assert(trial_step(&t,0,true,1,1,2)==TRIAL_WAIT);
+    assert(trial_step(&t,1,true,0,1,2)==TRIAL_WAIT);
+    assert(trial_step(&t,2,true,1,1,2)==TRIAL_KEEP);
+    assert(trial_step(&t,12000000,true,0,1,2)==TRIAL_BACK);
+    static u32 pixels[544*960];
+    assert(!frame_has_content(pixels,960,544,960));
+    for(unsigned i=0;i<544*960;i++)pixels[i]=i;
+    assert(frame_has_content(pixels,960,544,960));
+    puts("OK Classic boot, one-shot PAF preview, L bypass, timeout and black frame rejection");
+}
 int main(void){
+    test_theme_boot();
     Prefs p=defaults;
     u8 old[12]={'C','P','D','1',3,2,1,0,4,3,1,0};
     old[11]=cfg_check(old,11);
@@ -23,7 +47,23 @@ int main(void){
     ds4[13]=2;ds4[14]=cfg_check(ds4,14);
     assert(!unpack_prefs(&p,ds4,15));
 
+    u8 cpd4[16]={'C','P','D','4',1,3,2,0,2,3,1,2,RUSSIAN,1,1,0};
+    cpd4[15]=cfg_check(cpd4,15);
+    assert(unpack_prefs(&p,cpd4,16) && p.ds && p.gyro);
+    assert(p.item[THEME]==CLASSIC_THEME && p.item[LANGUAGE]==RUSSIAN && !memcmp(p.item,cpd4+4,8));
+    cpd4[12]=ENGLISH;cpd4[15]=cfg_check(cpd4,15);
+    assert(unpack_prefs(&p,cpd4,16) && p.item[LANGUAGE]==ENGLISH && p.item[THEME]==CLASSIC_THEME);
+    p.item[THEME]=VITA_THEME;
+    u8 old_theme[CFG_SIZE];
+    pack_prefs(old_theme,p);
+    memcpy(old_theme,"CPD5",4);
+    old_theme[CFG_SIZE-1]=cfg_check(old_theme,CFG_SIZE-1);
+    Prefs migrated;
+    assert(unpack_prefs(&migrated,old_theme,CFG_SIZE));
+    p.item[THEME]=CLASSIC_THEME;
+    assert(!memcmp(&p,&migrated,sizeof p));
     for(unsigned i=0;i<3;i++){
+        p.item[THEME]=i;
         p.item[RATE]=i;
         Prefs decoded=defaults;
         u8 buf[CFG_SIZE];
@@ -42,7 +82,7 @@ int main(void){
             assert(poll_generation(w)==gen && poll_rate(w)==i && (w&0xf0fffu)==0x80fffu);
         }
     }
-    puts("OK CPD1-3 settings migration and validation, CPD4 round trips, all rate / generation tags");
+    puts("OK CPD1-5 settings migration and validation, CPD6 theme round trips, all rate / generation tags");
     Meter m={0};
     Pace p1={0};
     u32 start=0xfffe0000u,x=start;

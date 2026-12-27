@@ -2,6 +2,7 @@
 #define main run_app
 #include "../src/app.c"
 #undef main
+#include "paf_input.h"
 static int valid=1,idle=1;
 int cro141Call(int op,u32 b,u32 a){
     switch(op){
@@ -131,7 +132,83 @@ static void test_editor(void) {
     assert(key_at(KEY_X-1,KEY_Y)==-1 && key_at(KEY_X,KEY_Y+KEY_ROWS*KEY_H)==-1);
     puts("OK label editor, slot isolation, text input, touch, icon wrap, cancel and clear");
 }
+static void test_paf_selection(void) {
+    UI u={.prefs=defaults,.launch=1};
+    bool start=false;
+    int tap=-1;
+    ListRepeat repeat={0};
+    for(int dir=1; dir>=-1; dir-=2){
+        u32 key=dir>0 ? SCE_CTRL_DOWN : SCE_CTRL_UP;
+        for(int j=0;j<=PROFILE_ROW;j++){
+            int old=u.row;
+            edit(&u,list_input(&repeat,&u,key|SCE_CTRL_LEFT,key|SCE_CTRL_LEFT,0));
+            assert(u.row==old+(j==PROFILE_ROW ? 0 : dir));
+            assert(!memcmp(&defaults,&u.prefs,sizeof defaults) && !u.labels.swaps);
+            assert(!list_input(&repeat,&u,key,0,350000u));
+            assert(!list_input(&repeat,&u,0,0,360000u));
+        }
+    }
+    // Hold Down through the timer wrap and the entire list, then press X
+    // with Down still held. The footer and the Profiles shortcut must agree.
+    u32 t=UINT32_MAX-200000u,down=SCE_CTRL_DOWN,x=SCE_CTRL_CROSS;
+    for(u32 dt=0;dt<=2000000u;dt+=8000u){
+        if(dt%32000u==0)list_rendered(&u);
+        edit(&u,list_input(&repeat,&u,down,dt ? 0 : down,t+dt));
+        int expected=dt<400000u ? 1 : 2+(dt-400000u)/144000u;
+        assert(u.row==(expected<PROFILE_ROW ? expected : PROFILE_ROW));
+    }
+    u32 action=list_input(&repeat,&u,down|x,x,t+2100000u);
+    assert(action==SCE_CTRL_CIRCLE && action==widget_action(&u,W_footer0,&start,&tap));
+    assert(!memcmp(&defaults,&u.prefs,sizeof defaults));
+    u.labels.open=true;
+    u.labels.slot=1;
+    assert(!list_input(&repeat,&u,down,0,t+4000000u) && !u.labels.row);
+    list_input(&repeat,&u,down,down,0);
+    list_rendered(&u);
+    list_input(&repeat,&u,down,0,1000000u);
+    assert(u.labels.row==2);
+    list_rendered(&u);
+    assert(list_input(&repeat,&u,down|x,x,1140000u)==x && u.labels.row==2);
+    u.labels.open=false;
+    list_input(&repeat,&u,SCE_CTRL_UP,SCE_CTRL_UP,0);
+    assert(u.row==NROWS-1);
+    // A repeat due on the same tick as X must not change the next row.
+    u.row=0;
+    list_input(&repeat,&u,down,down,0);
+    edit(&u,list_input(&repeat,&u,down|x,x,400000u));
+    assert(u.row==1 && u.prefs.item[1]==FRONT && u.prefs.item[2]==REAR);
+    // Freeze drawing on Language for several repeat intervals. Even if
+    // Up is released before X, the pending Theme row must not be changed.
+    u.row=PROFILE_ROW;
+    list_input(&repeat,&u,SCE_CTRL_UP,SCE_CTRL_UP,0);
+    assert(u.row==LANGUAGE);
+    list_rendered(&u);
+    list_input(&repeat,&u,SCE_CTRL_UP,0,400000u);
+    list_input(&repeat,&u,SCE_CTRL_UP,0,950000u);
+    assert(u.row==THEME);
+    list_input(&repeat,&u,0,0,960000u);
+    edit(&u,list_input(&repeat,&u,x,x,970000u));
+    assert(u.row==LANGUAGE && u.prefs.item[LANGUAGE]==RUSSIAN &&
+           u.prefs.item[THEME]==CLASSIC_THEME);
+    puts("OK PAF stalled frame, held Up, release and confirm stay on the rendered row");
+    assert(widget_action(&u,W_ROW+RATE,&start,&tap)==0 && u.row==RATE);
+    assert(widget_action(&u,W_ROW+RATE,&start,&tap)==SCE_CTRL_CROSS);
+    for(int i=0;i<LABEL_BUTTONS;i++) {
+        u.labels.open=false;
+        assert(!widget_action(&u,W_map0+i,&start,&tap));
+        assert(u.row==(i<4 ? i : LAYOUT));
+        u.labels.open=true;
+        u.labels.slot=1;
+        assert(!widget_action(&u,W_map0+i,&start,&tap));
+        assert(u.labels.row==i+1 && !u.labels.typing && !u.labels.picking);
+        assert(widget_action(&u,W_ROW+i+1,&start,&tap)==SCE_CTRL_CROSS);
+    }
+    assert(!list_input(&repeat,&u,down,down,0) && u.labels.row==LABEL_BUTTONS);
+    assert(!start && tap==-1);
+    puts("OK PAF taps, held D-pad, Profiles shortcut, simultaneous X, editor, timer wrap and map targets");
+}
 int main(void){
+    test_paf_selection();
     test_layouts();test_icons();test_editor();
     UI ui={0}; StartupLog log={0}; bool bound=false;
     valid=0;

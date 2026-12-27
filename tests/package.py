@@ -40,13 +40,33 @@ with zipfile.ZipFile(sys.argv[1]) as pkg:
     require(data["CONTENT_ID"].split(b"-")[1] == app + b"_00", "CONTENT_ID")
     require(data["APP_VER"] == SFO_VERSION.encode() and data["CATEGORY"] == b"gd", "version or category")
     print("OK SFO", app.decode(), data["APP_VER"].decode(), data["CONTENT_ID"].decode())
-    for name in ("eboot.bin", "cropadbt141.skprx", "live.self"):
+    for name in ("eboot.bin", "cropadbt141.skprx", "live.self", "native.self", "live-paf.self"):
         b = pkg.read(name)
         require(b[:4] == b"SCE\0" and b == Path('build', name).read_bytes(), name)
     require(b"ux0:app/" + app + b"/cropadbt141.skprx\0" in Path("build/launch.elf").read_bytes(),
             "driver location in launcher")
     require(app + b"\0" in Path("build/bt.elf").read_bytes(), "driver process identity")
-    print("OK all 3 payloads, launcher path and driver ID")
+    rco = pkg.read("cropad.rco")
+    require(rco[:4] == b"RCOF" and rco == Path("build/cropad.rco").read_bytes(), "PAF plugin")
+    layout = ET.parse("build/cropad.xml")
+    viewport=layout.find(".//list_view[@id='rows']/layout_hint")
+    _, height = map(int,viewport.get("size").split(","))
+    for template, count in (("row",10), ("action_row",7)):
+        item=layout.find(f".//template[@id='{template}']/list_item")
+        cell=item.find("layout_hint").get("size")
+        require(item.find("button/layout_hint").get("size")==cell, template+" touch area")
+        require(int(cell.split(",")[1])*count<=height, template+" fits viewport")
+        require({t.get("id") for t in item.findall("button/text")}=={"key","value","cursor"},
+                template+" columns and cursor")
+    require(all(layout.find(f".//button[@id='map{i}']") is not None for i in range(6)),
+            "hardware map buttons")
+    for style in ("_common_default_style_button", "_common_texture_list_70px",
+                  "_common_texture_list_glow_70px", "_common_default_style_text"):
+        require(layout.find(f".//*[@style='{style}']") is not None or
+                layout.find(f".//*[@texture0='{style}']") is not None, style)
+    require(len(layout.findall(".//button[@style='_common_default_style_button']")) >= 24,
+            "firmware button styles")
+    print("OK all 5 payloads, PAF plugin, launcher path and driver ID")
     prefix = "sce_sys/livearea/contents/"
     xml = ET.fromstring(pkg.read(prefix + "template.xml"))
     require(xml.findtext("livearea-background/image") == "bg.png", "LiveArea background")
@@ -68,12 +88,20 @@ for forbidden in ("ksceBt","taiHook","taiGetModule","<reset>","ksceKernelSysroot
 require(b"CroPad-024-running" in Path("build/launch.elf").read_bytes(),"launch check")
 require(b"CroPad-024-running" in Path("build/live.elf").read_bytes(),"stop cleanup")
 require(b"cro141Call" in Path("build/imports.yml").read_bytes(),"new bridge ABI")
-for name in ("launch", "live"):
+for name in ("launch", "live", "native", "live-paf"):
     program = Path("build", name + ".elf").read_bytes()
     require(f"CroPad-{VERSION}.log".encode() in program and b"LOG_SYNC" in program, name + " logging")
     symbols = subprocess.check_output(["arm-vita-eabi-nm", "build/" + name + ".elf"], text=True)
+    if name in ("native", "live-paf"):
+        require(b"app0:/cropad.rco" in program and all(api in symbols for api in
+                ("sceSysmoduleLoadModuleInternalWithArg", "Framework3Run", "ListView10InsertCell",
+                 "MainThreadCallList", "sceDisplayGetFrameBuf", "Plugin8PageOpen", "Plugin12TemplateOpen",
+                 "sceImeOpen","sceImeUpdate","sceImeClose")), name+" native UI")
+    else:
+        require("sceImeOpen" not in symbols and "sce_paf_" not in symbols and "Framework3Run" not in symbols,
+                name+" Classic must boot independently")
     require(not re.search(r"\bsceBt\w+", symbols), name + " eager SceBt import")
-    require(("cro141Call" in symbols) == (name == "live"), name + " bridge dependency")
+    require(("cro141Call" in symbols) == (name in ("live","live-paf")), name + " bridge dependency")
 require(b"app0:live.self" in Path("build/launch.elf").read_bytes(), "live SELF location")
 print("OK integer-only kernel build, deferred Bluetooth, synced log paths and safe launcher imports")
 
@@ -98,7 +126,7 @@ require(bt_calls=={"ksceBtGetConfiguration","ksceBtReadEvent","ksceBtRegisterCal
 require(b"cro27Call" not in Path("build/live.elf").read_bytes(),"old kernel bridge")
 print("OK only approved Bluetooth imports including StartConnect/StartDisconnect, versioned reconnect interface")
 
-for metric in (b"INPUT_HZ", b"HID_HZ", b"INPUT_GAP_US", b"DISPLAY_THREAD", b"CPD4", b"DS4_PROFILE", b"DS4_EXTENDED"):
+for metric in (b"INPUT_HZ", b"HID_HZ", b"INPUT_GAP_US", b"DISPLAY_THREAD", b"CPD6", b"DS4_PROFILE", b"DS4_EXTENDED"):
     require(metric in Path("build/live.elf").read_bytes(),"rate control and renderer")
 print("OK live app thread and sampling metrics")
 

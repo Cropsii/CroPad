@@ -9,8 +9,8 @@
 #include <psp2/kernel/modulemgr.h>
 #include <psp2/kernel/sysmem.h>
 #include <psp2/kernel/threadmgr.h>
-#ifdef LAUNCHER
 #include <psp2/appmgr.h>
+#ifdef LAUNCHER
 #include <psp2/vshbridge.h>
 #include <taihen.h>
 #endif
@@ -22,9 +22,16 @@
 #include "driver_init.h"
 #include "pc_store.h"
 #include "label_store.h"
-
+#include "vita_ime.h"
+#include "prefs_store.h"
+#include "theme_boot.h"
+#ifdef CROPAD_PAF
+#include "paf_view.h"
+static const bool native_active=true;
+#else
+static const bool native_active=false;
 static SceDisplayFrameBuf fb;
-static int video(StartupLog *log) {
+static int video(StartupLog *log,const UI *first) {
     enum { VRAM_SIZE = 0x200000 };
     _Static_assert(sizeof screen <= VRAM_SIZE, "framebuffer too small");
     log_before(log, "VRAM_ALLOC");
@@ -42,7 +49,8 @@ static int video(StartupLog *log) {
     log_after(log, "VRAM_BASE", rc, 0);
     if (rc >= 0) {
         log_before(log, "VRAM_CLEAR");
-        memset(addr, 0, sizeof screen);
+        draw(*first);
+        memcpy(addr,screen,sizeof screen);
         log_after(log, "VRAM_CLEAR", 0, sizeof screen);
         fb = (SceDisplayFrameBuf){.base = addr,
                                  .size = sizeof fb,
@@ -63,6 +71,7 @@ static void present(const UI *ui) {
     draw(*ui);
     memcpy(fb.base, screen, sizeof screen);
 }
+#endif
 static u32 now(void) { return (u32)sceKernelGetSystemTimeWide(); }
 
 #ifdef LAUNCHER
@@ -210,31 +219,6 @@ static int stop_bluetooth(StartupLog *log,bool release_pc) {
 }
 #endif
 
-#define PREF_FILE "ux0:data/CroPad.cfg"
-static Prefs load_prefs(void){
-    Prefs p=defaults;
-    int fd=sceIoOpen(PREF_FILE,SCE_O_RDONLY,0);
-    if(fd>=0){
-        u8 buf[CFG_SIZE+1];
-        int n=sceIoRead(fd,buf,sizeof buf);
-        sceIoClose(fd);
-        unpack_prefs(&p,buf,n);
-    }
-    return p;
-}
-static bool store_prefs(Prefs p){
-    Prefs current=load_prefs();
-    if(!memcmp(&current,&p,sizeof p))return true;
-    u8 data[CFG_SIZE];
-    pack_prefs(data,p);
-    int fd=sceIoOpen(PREF_FILE,SCE_O_WRONLY|SCE_O_CREAT|SCE_O_TRUNC,TAG_MODE);
-    if(fd<0)return false;
-    int n=sceIoWrite(fd,data,sizeof data);
-    int sync=sceIoSyncByFd(fd,0);
-    int rc=sceIoClose(fd);
-    if(sync<0)sync=sceIoSync("ux0:",0);
-    return n==CFG_SIZE&&sync>=0&&rc>=0;
-}
 static bool store_settings(Prefs p, const LabelBank *bank, bool dirty) {
     return store_prefs(p) && (!dirty || store_labels(bank));
 }
@@ -336,16 +320,20 @@ static void edit(UI *u,u32 pressed){
     if(u->row==LAYOUT)u->labels.swaps=next_layout(u->labels.swaps,dir);
     else if(dir)advance(&u->prefs,u->row,dir);
     if(pressed&SCE_CTRL_SQUARE){
-        u8 mode=u->prefs.ds, language=u->prefs.item[LANGUAGE];
+        u8 mode=u->prefs.ds, language=u->prefs.item[LANGUAGE], theme=u->prefs.item[THEME];
         u->prefs=defaults;
         u->labels.swaps=0;
         u->prefs.item[LANGUAGE]=language;
+        u->prefs.item[THEME]=theme;
         if(u->menu)u->prefs.ds=mode;
     }
     if(!u->menu && u->launch==1 && (pressed&SCE_CTRL_RTRIGGER))u->prefs.ds^=1;
     if(u->prefs.ds && (pressed&SCE_CTRL_LTRIGGER))u->prefs.gyro^=1;
 }
 typedef struct {u32 zones,f[2];bool center,screen,any;int x,y;} TouchSample;
+#ifdef CROPAD_PAF
+#include "paf_input.h"
+#endif
 static TouchSample read_panel(int port,int top,int bottom){
     SceTouchData data={0};
     TouchSample sample={.x=-1,.y=-1};
@@ -370,16 +358,19 @@ static TouchSample read_panel(int port,int top,int bottom){
     }
     return sample;
 }
+#ifdef CROPAD_PAF
+#include "paf_runtime.h"
+static int app_loop(void) {
+#else
 #ifndef LAUNCHER
-// Hardware display-off can suppress Vita input. Only blank the framebuffer.
 static void set_display(bool dark){
     if(dark)memset(fb.base,0,sizeof screen);
     else sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
 }
 #include "render.h"
 #endif
-
 int main(void) {
+#endif
     StartupLog log = {
 #ifdef LAUNCHER
         .phase = "SAFE",
@@ -400,8 +391,6 @@ int main(void) {
     }
 #endif
     log_before(&log, "MAIN");
-    if (video(&log) < 0)
-        return 1;
 
     UI u = {.a = CENTER, .b = 8u << 16, .prefs=load_prefs()};
     LabelBank bank;
@@ -427,6 +416,20 @@ int main(void) {
     bool bound = false;
 #endif
 
+#ifndef CROPAD_PAF
+    if(video(&log,&u)<0)return 1;
+#ifdef LAUNCHER
+    SceCtrlData boot={0};
+    bool force=sceCtrlPeekBufferPositive(0,&boot,1)>0 && (boot.buttons&SCE_CTRL_LTRIGGER);
+    if(try_native(&u.prefs,u.err!=0,force,store_prefs,&u.record_error)){
+        log_before(&log,"PAF_EXEC");
+        int exec_rc=sceAppMgrLoadExec(NATIVE_SELF,NULL,NULL);
+        log_after(&log,"PAF_EXEC_RETURN",exec_rc,0);
+        u.prefs.item[THEME]=CLASSIC_THEME;
+        if(!store_prefs(u.prefs))u.record_error=true;
+    }
+#endif
+#endif
     SceKernelSystemSwVersion sw = {.size = sizeof sw};
     log_before(&log, "APP_FIRMWARE");
     int rc = sceKernelGetSystemSwVersion(&sw);
@@ -477,14 +480,22 @@ int main(void) {
     bool last_dark = false;
 #endif
     log_before(&log, "FIRST_FRAME");
-    
+#ifdef CROPAD_PAF
+    if(!paf_start(&u,&log))return classic_return(&log,u.prefs,-2);
+    log_after(&log,"DISPLAY_THREAD",0,1);
+#else
     present(&u);
-    log_after(&log, "FIRST_FRAME", 0, 0);
-    log_after(&log, "MAIN", 0, 0);
-
 #ifndef LAUNCHER
     int thread_status = start_painter();
     log_after(&log, "DISPLAY_THREAD", thread_status, 0);
+#endif
+#endif
+    log_after(&log, "FIRST_FRAME", 0, 0);
+    log_after(&log, "MAIN", 0, 0);
+
+#ifdef CROPAD_PAF
+    publish(&u,false);
+    ListRepeat repeat={0};
 #endif
     UI shown = u;
     u32 last=~0u, paint=0, battery_at=now();
@@ -492,6 +503,9 @@ int main(void) {
     bool first_ctrl=true, start_down=false;
     unsigned no_input=0;
     while (1) {
+#ifdef CROPAD_PAF
+        if(atomic_load(&paf_state)==PAF_FAILED){u.prefs.item[THEME]=CLASSIC_THEME;break;}
+#endif
         u32 t = now();
         SceCtrlData c = {.lx = 128, .ly = 128, .rx = 128, .ry = 128};
         if (first_ctrl)
@@ -501,7 +515,16 @@ int main(void) {
             log_after(&log, "CTRL_FIRST", sampled, 0);
             first_ctrl = false;
         }
+        // The system can own the controller while its keyboard is visible.
+        // Keep pumping IME events and neutral game reports in that case.
+        if (sampled<1 && u.labels.native) {
+            c=(SceCtrlData){.lx=128,.ly=128,.rx=128,.ry=128};
+            sampled=1;
+        }
         if (sampled < 1) {
+#ifdef CROPAD_PAF
+            repeat=(ListRepeat){0};
+#endif
 #ifdef LAUNCHER
             reset_key = (Hold){0};
 #else
@@ -537,10 +560,20 @@ int main(void) {
         if(c.buttons!=SCE_CTRL_START)start_down=false;
         else if((pressed&SCE_CTRL_START)&&!short_combo)start_down=true;
         bool editing=u.labels.open;
-        if (!u.err && (u.launch==1 || u.menu) && !exiting && !short_combo) {
+        bool surface=!u.err && (u.launch==1 || u.menu) && !exiting && !short_combo;
+        int tap=-1;
+#ifdef CROPAD_PAF
+        if(surface)pressed=list_input(&repeat,&u,c.buttons,pressed,t);
+        else repeat=(ListRepeat){0};
+        int id=native_event(page_for(&u));
+        if(id>=0 && !c.buttons && !short_combo && !start_tap){
+            repeat=(ListRepeat){0};
+            pressed=widget_action(&u,id,&start_tap,&tap);
+        }
+#endif
+        if (surface) {
             if (editing) {
-                int tap=-1;
-                if (front.any && !touched && front.x>=0) {
+                if (!native_active && front.any && !touched && front.x>=0) {
                     if (u.labels.typing) tap=key_at(front.x,front.y);
                     else if (u.labels.picking) {
                         tap=icon_at(front.x,front.y);
@@ -548,8 +581,20 @@ int main(void) {
                         if (front.y<76 && front.x>=405 && front.x<478) pressed|=SCE_CTRL_RTRIGGER;
                     } else tap=icon_row_at(front.x,front.y);
                 }
-                labels_dirty |= edit_labels(&u.labels,&bank,u.prefs.item[LANGUAGE]==RUSSIAN,
-                                            pressed,start_tap,tap);
+                bool ru=u.prefs.item[LANGUAGE]==RUSSIAN;
+                if(u.labels.native) {
+                    int result=ime_step(&u.labels,start_tap,pressed&SCE_CTRL_CIRCLE);
+                    if (result) labels_dirty |= edit_labels(&u.labels,&bank,ru,
+                        result<0 ? SCE_CTRL_CIRCLE : 0,result>0,-1);
+                    if(result) start_down=false;
+                } else {
+                    bool typing=u.labels.typing;
+                    labels_dirty |= edit_labels(&u.labels,&bank,ru,pressed,start_tap,tap);
+                    if(!typing && u.labels.typing && native_active) {
+                        ime_start(&u.labels);
+                        if (!u.labels.native) u.labels.typing=false;
+                    }
+                }
                 // The editor owns these presses, including the START release.
                 pressed=0;
                 start_tap=false;
@@ -612,7 +657,10 @@ int main(void) {
                      !swallow&&!(u.st&LIVE)&&!display.dark;
         if(!u.err&&!u.launch&&short_combo){
             if(display.dark)wake=true;
-            else if(editing) u.labels.open=u.labels.typing=u.labels.picking=false;
+            else if(editing) {
+                ime_stop(&u.labels);
+                u.labels.open=u.labels.typing=u.labels.picking=false;
+            }
             else u.menu=!u.menu;
             if (!u.menu) stats=0; // Refresh DS4 feedback immediately on resume.
             swallow=true;
@@ -819,6 +867,11 @@ int main(void) {
         }
         // Never redraw identical scenes. During play the renderer sees
         // only the newest complete snapshot, at up to 30 fps.
+#ifdef CROPAD_PAF
+        // Submit a new cursor immediately, without waiting for the telemetry tick.
+        if(surface && (u.row!=shown.row || u.labels.row!=shown.labels.row ||
+                       page_for(&u)!=page_for(&shown)))paint=0;
+#endif
         if(!paint || t-paint>=33333u) {
             bool accepted=true;
             UI view=u;
@@ -828,7 +881,10 @@ int main(void) {
                 view.a=CENTER;
             }
             bool changed=memcmp(&view,&shown,sizeof view)!=0;
-#ifdef LAUNCHER
+#if defined(LAUNCHER) && defined(CROPAD_PAF)
+            // A busy mailbox has not displayed this selection yet.
+            if(changed)accepted=publish(&view,false);
+#elif defined(LAUNCHER)
             if(changed)present(&view);
 #else
             if(last_dark!=display.dark || (!display.dark && (changed || !paint))) {
@@ -853,9 +909,9 @@ int main(void) {
         }
 #endif
     }
+    ime_finish(&u.labels);
 #ifndef LAUNCHER
     sensors_step(&motion,false,now());
-    bool screen_owned=stop_painter();
     if (bound) {
         int final_tx=get(REPORTS);
         if(final_tx>0 && (unsigned)final_tx>max_tx)max_tx=final_tx;
@@ -885,7 +941,7 @@ int main(void) {
         if (rc < 0) {
             u.err = rc;
             u.hold = 0;
-            if(screen_owned)present(&u);
+            publish(&u,false);
             sceKernelDelayThread(2500000);
         }
     }
@@ -895,11 +951,15 @@ int main(void) {
         u.labels.open=false;
         u.menu=true;
 #ifndef LAUNCHER
-        if(screen_owned)
+        publish(&u,false);
+#else
+        present(&u);
 #endif
-            present(&u);
         sceKernelDelayThread(1500000);
     }
+#if !defined(LAUNCHER) && !defined(CROPAD_PAF)
+    stop_painter();
+#endif
     if(!u.no_front)sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT,SCE_TOUCH_SAMPLING_STATE_STOP);
     if (touch_enabled) {
         log_before(&log, "TOUCH_STOP");

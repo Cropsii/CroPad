@@ -6,9 +6,10 @@ HOST_SAN = -fsanitize=address,undefined
 ifeq ($(shell uname -s),Linux)
 HOST_SAN += -no-pie
 endif
-C = -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter -Wl,-q -Isrc
+C = -Ibuild -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter -Wl,-q -Isrc
 KLIBS = -lSceBtForDriver_stub -lSceSysclibForDriver_stub -lSceThreadmgrForDriver_stub -lSceSysrootForDriver_stub -lSceSysrootForKernel_stub -ltaihenForKernel_stub -lSceModulemgrForKernel_363_stub -lgcc
-LIBS = -lSceCtrl_stub -lSceDisplay_stub -lSceSysmem_stub -lSceTouch_stub -lScePower_stub -lSceKernelModulemgr_stub -lSceProcessmgr_stub -lSceAppMgr_stub
+# Leave space for the PAF imports added to the first segment by vita-elf-create.
+LIBS = -Wl,--defsym=__sce_headroom=0x2000 -lSceCtrl_stub -lSceDisplay_stub -lSceSysmem_stub -lSceTouch_stub -lScePower_stub -lSceKernelModulemgr_stub -lSceProcessmgr_stub -lSceAppMgr_stub
 CORE = src/core.c src/sdp.c src/ds4/ds4.c
 .DELETE_ON_ERROR:
 .PHONY: all clean test
@@ -34,21 +35,50 @@ build/stubs/libcropadbt141_stub.a: build/bt.elf exports.yml
 	vita-elf-export k build/bt.elf exports.yml build/imports.yml
 	vita-libs-gen build/imports.yml build/stubs
 	$(MAKE) -C build/stubs
-build/eboot.bin: src/app.c src/pc.h src/pc_store.h src/session.h src/startup_log.h src/driver_init.h src/file_issue.h src/launch.h src/recovery.h src/ui.h src/graphics.h src/labels.h src/icons.inc src/label_store.h src/label_ui.h src/rate.h src/sampling.h src/settings.h src/pad.h assets/font.inc src/version.h | build
-	$(CC) $(C) -DLAUNCHER $< $(LIBS) -lSceVshBridge_stub_weak -ltaihen_stub_weak -lSceIofilemgr_stub -o build/launch.elf
+build/paf/ready: tools/paf.sh | build
+	bash tools/paf.sh
+build/widgets.inc: tools/paf_layout.py | build
+	python3 tools/paf_layout.py
+build/cropad.rco: build/widgets.inc build/paf/ready
+	cd build && ./paf/cxml ./cropad.xml
+build/paf.o: src/paf.cpp src/paf_api.h build/widgets.inc build/paf/ready
+	arm-vita-eabi-g++ -std=gnu++14 -O2 -Wall -fno-rtti -fno-exceptions -fno-builtin -fshort-wchar -fno-sized-deallocation '-D__declspec(__v__)=' -Ibuild -isystem build/paf/ScePaf-RE/include -c $< -o $@
+build/paf-stubs/libScePaf_stub_weak.a: build/paf.o tools/paf_imports.py
+	python3 tools/paf_imports.py
+	vita-libs-gen build/paf.yml build/paf-stubs
+	$(MAKE) -C build/paf-stubs libScePaf_stub_weak.a
+APP_HEADERS = $(wildcard src/*.h) src/icons.inc assets/font.inc Makefile
+APP_LAUNCH = -lSceVshBridge_stub_weak -ltaihen_stub_weak -lSceIofilemgr_stub
+APP_LIVE = -lSceMotion_stub -lSceKernelThreadMgr_stub -lSceIofilemgr_stub -Lbuild/stubs -lcropadbt141_stub
+PAF_LIB = build/paf.o build/paf-stubs/libScePaf_stub_weak.a
+PAF_LINK = $(PAF_LIB) -lSceIme_stub_weak -lSceSysmodule_stub -lSceKernelThreadMgr_stub
+build/eboot.bin: src/app.c $(APP_HEADERS) | build
+	$(CC) $(C) -DLAUNCHER $< $(LIBS) $(APP_LAUNCH) -o build/launch.elf
 	vita-elf-create build/launch.elf build/launch.velf
 	vita-make-fself -c build/launch.velf $@
-build/live.self: src/app.c src/pc.h src/pc_store.h src/render.h src/sensors.h src/ds_extra.h src/session.h src/startup_log.h src/driver_init.h src/file_issue.h src/launch.h src/recovery.h src/ui.h src/graphics.h src/labels.h src/icons.inc src/label_store.h src/label_ui.h src/rate.h src/sampling.h src/settings.h src/pad.h assets/font.inc src/version.h build/stubs/libcropadbt141_stub.a
-	$(CC) $(C) $< $(LIBS) -lSceMotion_stub -lSceKernelThreadMgr_stub -lSceIofilemgr_stub -Lbuild/stubs -lcropadbt141_stub -o build/live.elf
+build/live.self: src/app.c $(APP_HEADERS) build/stubs/libcropadbt141_stub.a
+	$(CC) $(C) $< $(LIBS) $(APP_LIVE) -o build/live.elf
 	vita-elf-create build/live.elf build/live.velf
 	vita-make-fself -c build/live.velf $@
+build/native.self: src/app.c $(APP_HEADERS) $(PAF_LIB)
+	$(CC) $(C) -DCROPAD_PAF -DLAUNCHER $< $(PAF_LINK) $(LIBS) $(APP_LAUNCH) -o build/native.elf
+	vita-elf-create build/native.elf build/native.velf
+	vita-make-fself -c build/native.velf $@
+build/live-paf.self: src/app.c $(APP_HEADERS) $(PAF_LIB) build/stubs/libcropadbt141_stub.a
+	$(CC) $(C) -DCROPAD_PAF $< $(PAF_LINK) $(LIBS) $(APP_LIVE) -o build/live-paf.elf
+	vita-elf-create build/live-paf.elf build/live-paf.velf
+	vita-make-fself -c build/live-paf.velf $@
 build/param.sfo: Makefile src/pad.h src/version.h tools/version.py | build
 	vita-mksfoex -s TITLE_ID=$(ID) -s APP_VER=$(SFO_VERSION) -s CATEGORY=gd CroPad $@
-$(VPK): build/eboot.bin build/live.self build/cropadbt141.skprx build/param.sfo assets/icon0.png $(AREA)/template.xml $(AREA)/bg.png $(AREA)/startup.png tests/package.py tools/repack.py tools/version.py
-	vita-pack-vpk -s build/param.sfo -b build/eboot.bin -a build/cropadbt141.skprx=cropadbt141.skprx -a build/live.self=live.self -a assets/icon0.png=sce_sys/icon0.png -a $(AREA)/template.xml=sce_sys/livearea/contents/template.xml -a $(AREA)/startup.png=sce_sys/livearea/contents/startup.png -a $(AREA)/bg.png=sce_sys/livearea/contents/bg.png $@
+$(VPK): build/native.self build/live-paf.self build/cropad.rco build/eboot.bin build/live.self build/cropadbt141.skprx build/param.sfo assets/icon0.png $(AREA)/template.xml $(AREA)/bg.png $(AREA)/startup.png tests/package.py tools/repack.py tools/version.py
+	vita-pack-vpk -s build/param.sfo -b build/eboot.bin -a build/cropadbt141.skprx=cropadbt141.skprx -a build/live.self=live.self -a build/cropad.rco=cropad.rco -a build/native.self=native.self -a build/live-paf.self=live-paf.self -a assets/icon0.png=sce_sys/icon0.png -a $(AREA)/template.xml=sce_sys/livearea/contents/template.xml -a $(AREA)/startup.png=sce_sys/livearea/contents/startup.png -a $(AREA)/bg.png=sce_sys/livearea/contents/bg.png $@
 	python3 tools/repack.py $@
 	python3 tests/package.py $@
-test: tests/test.c src/pad.h $(CORE) src/record.inc | build
+test: build/widgets.inc tests/test.c src/pad.h $(CORE) src/record.inc | build
+	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc -Ibuild tests/paf.c -o build/paf-test
+	ASAN_OPTIONS=detect_leaks=0 ./build/paf-test
+	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc tests/ime.c -o build/ime
+	ASAN_OPTIONS=detect_leaks=0 ./build/ime
 	python3 tests/report.py
 	$(HOST_CC) -std=c11 -O1 -g $(HOST_SAN) -Isrc $(CORE) tests/pressure.c -o build/pressure
 	ASAN_OPTIONS=detect_leaks=0 ./build/pressure
@@ -70,7 +100,7 @@ test: tests/test.c src/pad.h $(CORE) src/record.inc | build
 	ASAN_OPTIONS=detect_leaks=0 ./build/roam
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc tests/recovery.c -o build/recovery
 	ASAN_OPTIONS=detect_leaks=0 ./build/recovery
-	$(HOST_CC) -std=c11 -O1 -g $(HOST_SAN) -Isrc tests/sim.c -o build/sim
+	$(HOST_CC) -std=c11 -O1 -g $(HOST_SAN) -Isrc -Ibuild tests/sim.c -o build/sim
 	ASAN_OPTIONS=detect_leaks=0 ./build/sim
 	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror $(HOST_SAN) -Isrc tests/settings.c -o build/settings
 	ASAN_OPTIONS=detect_leaks=0 ./build/settings

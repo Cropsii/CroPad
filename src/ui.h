@@ -18,7 +18,7 @@ typedef struct {
     u32 finger[2],feedback;
     bool sensor_error,saved,rejoin;
     int dial,dial_code;
-    int row;
+    int row,preview_seconds;
     bool menu,no_front,no_back,record_error,reset_error;
 } UI;
 
@@ -32,6 +32,7 @@ static const char *row_name(bool ru, int i) {
     case TIMER: return tr(ru,"Blank after","Чёрный экран");
     case LAYOUT: return tr(ru,"Physical L / R","Кнопки L / R");
     case RATE: return tr(ru,"Polling rate","Частота опроса");
+    case THEME: return tr(ru,"Theme","Тема");
     case LANGUAGE: return "Language / Язык";
     default: return zone_names[i];
     }
@@ -55,6 +56,7 @@ static const char *value(Prefs p, int i, u8 swaps) {
     case TIMER: return times[ru][n];
     case LAYOUT: return layouts[swaps];
     case RATE: return rates[ru][n];
+    case THEME: return n==CLASSIC_THEME ? tr(ru,"Classic","Классика") : n==VITA_PREVIEW ? tr(ru,"Test Vita","Тест Vita") : "Vita";
     case LANGUAGE: return tr(ru,"English","Русский");
     default: return sides[ru][n];
     }
@@ -126,9 +128,10 @@ static void face(int x, int y, int i, int r, u32 fg, u32 bg) {
         rect(x-r+2,y-r+2,2*r-3,2*r-3,bg);
     }
 }
+static const u32 face_colors[] = {RGB(0x71d9b7),RGB(0xff8989),RGB(0x85baff),RGB(0xe9a4cf)};
+static const int face_bits[] = {8,2,1,4};
 static void buttons_view(u32 b, int lx, int rx, int y, bool compact) {
-    const int dx[] = {0,1,0,-1}, dy[] = {-1,0,1,0}, bits[] = {8,2,1,4};
-    const u32 colors[] = {RGB(0x71d9b7),RGB(0xff8989),RGB(0x85baff),RGB(0xe9a4cf)};
+    const int dx[] = {0,1,0,-1}, dy[] = {-1,0,1,0};
     int hat = (b>>16)&15, step = compact ? 19 : 39, r = compact ? 7 : 15;
     for (int i = 0; i < 4; i++) {
         int x = lx + dx[i]*step, cy = y + dy[i]*step;
@@ -140,10 +143,10 @@ static void buttons_view(u32 b, int lx, int rx, int y, bool compact) {
             else rect(x-k,cy+shift*dy[i],2*k+1,2,on ? BG : DIM);
         }
         x = rx + dx[i]*step;
-        on = (b & bits[i]) != 0;
-        u32 bg = on ? colors[i] : BLACK_INK;
+        on = (b & face_bits[i]) != 0;
+        u32 bg = on ? face_colors[i] : BLACK_INK;
         dot(x,cy,r+2,bg);
-        face(x,cy,i,compact ? 5 : 9,on ? BG : colors[i],bg);
+        face(x,cy,i,compact ? 5 : 9,on ? BG : face_colors[i],bg);
     }
 }
 
@@ -204,11 +207,11 @@ static void settings_view(UI u) {
     if (u.labels.slot) text(930,102,small,ALIGN_RIGHT,GOLD,slot_name(&u.labels,ru));
     rect(466,96,1,372,LINE);
     for (int i = 0; i < NROWS; i++) {
-        int y = 139+i*36+(i>=DEAD ? 12 : 0)+(i>=LANGUAGE ? 12 : 0);
+        int y = 137+i*33+(i>=DEAD ? 10 : 0)+(i>=THEME ? 10 : 0);
         bool active = i == u.row;
-        if (i == DEAD || i == LANGUAGE) rect(32,y-24,402,1,LINE);
+        if (i == DEAD || i == THEME) rect(32,y-22,402,1,LINE);
         if (active) {
-            box(30,y-18,406,36,4,GOLD);
+            box(30,y-16,406,32,4,GOLD);
             chevron(246,y,-1,BG);
             chevron(415,y,1,BG);
         }
@@ -219,7 +222,8 @@ static void settings_view(UI u) {
     const char *issue = u.record_error ? tr(ru,"Could not save changes","Не удалось сохранить изменения") :
         u.no_front ? tr(ru,"Touchscreen unavailable","Сенсорный экран недоступен") :
         u.no_back ? tr(ru,"Rear touch pad unavailable","Задняя панель недоступна") : NULL;
-    const char *status = !u.menu ? tr(ru,"D-pad to navigate and adjust","Выбор и настройка крестовиной") :
+    const char *status = u.row==THEME ? tr(ru,"Applies on next launch","После перезапуска") :
+        !u.menu ? tr(ru,"D-pad to navigate and adjust","Выбор и настройка крестовиной") :
         u.st & LIVE ? tr(ru,"Input paused","Ввод приостановлен") :
         u.st & EXPIRED ? tr(ru,"Search ended","Поиск завершён") :
         u.st & RETURNING ? tr(ru,"Waiting for previous device","Жду прежнее устройство") :
@@ -408,8 +412,13 @@ static const char *dial_error(bool ru, u32 rc) {
         return tr(ru,"PC refused the gamepad channel. Check the profile.","ПК отклонил канал геймпада. Проверь профиль.");
     return tr(ru,"Turn on Bluetooth on your PC and press X to retry.","Включи Bluetooth на ПК и нажми X для повтора.");
 }
-static void connection(UI u) {
-    header(u);
+typedef struct {
+    const char *heading,*hint;
+    char sub[128];
+    int icon,total,left;
+    bool recovery;
+} ConnectionInfo;
+static ConnectionInfo describe_connection(UI u) {
     bool ru = u.prefs.item[LANGUAGE] == RUSSIAN;
     bool returning = (u.st & RETURNING) != 0;
     bool retry = (u.st & EXPIRED) != 0;
@@ -486,24 +495,37 @@ static void connection(UI u) {
         hint = tr(ru,"Select PlayStation Vita in your device's Bluetooth list","Выбери консоль в списке Bluetooth на своём устройстве");
         timer = true;
     }
+
+    ConnectionInfo info={.heading=heading,.hint=hint,.icon=icon,.recovery=recovery};
+    if(timer) {
+        info.total=u.rejoin ? DIAL_SEC : returning ? RETURN_SEC : SEARCH_SEC;
+        info.left=u.remaining<0 ? 0 : u.remaining>info.total ? info.total : u.remaining;
+        snprintf(info.sub,sizeof info.sub,tr(ru,"%d sec left","Осталось  %d с"),info.left);
+    } else snprintf(info.sub,sizeof info.sub,"%s",sub);
+    return info;
+}
+static void connection(UI u) {
+    header(u);
+    bool ru=u.prefs.item[LANGUAGE]==RUSSIAN;
+    ConnectionInfo info=describe_connection(u);
+    int icon=info.icon;
+    const char *heading=info.heading,*hint=info.hint;
     u32 tint = icon < 0 ? WARN : GOLD;
     link_icon(tint,icon);
     text(480,277,title,ALIGN_CENTER,INK,heading);
     mid(480,323,hint,icon ? tint : INK);
-    if (recovery) {
+    if (info.recovery) {
         const char *action = tr(ru,"Hold X for 2 seconds to reset the session",
                                   "Удерживай X 2 секунды, чтобы сбросить сеанс");
         mid(480,380,action,GOLD);
         text(480,417,small,ALIGN_CENTER,DIM,
              tr(ru,"Your settings and saved PC will stay intact.","Настройки и сохранённый ПК останутся на месте."));
-    } else if (timer) {
-        int total = u.rejoin ? DIAL_SEC : returning ? RETURN_SEC : SEARCH_SEC;
-        int left = u.remaining < 0 ? 0 : u.remaining > total ? total : u.remaining;
-        snprintf(code,sizeof code,tr(ru,"%d sec left","Осталось  %d с"),left);
+    } else if (info.total) {
+        int left=info.left,total=info.total;
         rect(310,379,340,4,LINE);
         rect(310,379,left*340/total,4,tint);
-        text(480,409,small,ALIGN_CENTER,DIM,code);
-    } else mid(480,387,sub,DIM);
+        text(480,409,small,ALIGN_CENTER,DIM,info.sub);
+    } else mid(480,387,info.sub,DIM);
     rect(30,481,900,1,LINE);
     if (!u.launch && !u.err) {
         face(40,509,3,8,INK,BG);

@@ -4,7 +4,11 @@
 // taiHEN loads in kernel context. app0: is used for the app's own SELF.
 #define CRO_MODULE "ux0:app/" TITLEID "/cropadbt141.skprx"
 #define OLD_LIBRARY ((int)0x8002D013u)
+#ifdef CROPAD_PAF
+#define LIVE_SELF "app0:live-paf.self"
+#else
 #define LIVE_SELF "app0:live.self"
+#endif
 
 // Require a fresh, uninterrupted press. Holding X through startup or another
 // shortcut must never trigger recovery.

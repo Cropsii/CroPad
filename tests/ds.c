@@ -131,7 +131,12 @@ int main(void){
     UI u={.launch=1,.prefs=defaults};
     edit(&u,SCE_CTRL_UP);assert(u.row==LANGUAGE&&u.prefs.item[LANGUAGE]==ENGLISH);
     edit(&u,SCE_CTRL_CROSS);assert(u.prefs.item[LANGUAGE]==RUSSIAN);
-    edit(&u,SCE_CTRL_SQUARE);assert(u.prefs.item[LANGUAGE]==RUSSIAN);
+    edit(&u,SCE_CTRL_UP);assert(u.row==THEME);
+    assert(u.prefs.item[THEME]==CLASSIC_THEME);
+    edit(&u,SCE_CTRL_RIGHT);assert(u.prefs.item[THEME]==VITA_PREVIEW);
+    edit(&u,SCE_CTRL_LEFT);assert(u.prefs.item[THEME]==CLASSIC_THEME);
+    edit(&u,SCE_CTRL_SQUARE);assert(u.prefs.item[LANGUAGE]==RUSSIAN && u.prefs.item[THEME]==CLASSIC_THEME);
+    edit(&u,SCE_CTRL_DOWN);assert(u.row==LANGUAGE);
     edit(&u,SCE_CTRL_RTRIGGER);assert(u.prefs.ds);
     edit(&u,SCE_CTRL_LTRIGGER);assert(u.prefs.gyro);
     u.launch=0;u.menu=true;

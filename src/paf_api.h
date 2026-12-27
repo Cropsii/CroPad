@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <stdint.h>
+enum {
+#define WIDGET(name,parent) W_##name,
+#include "widgets.inc"
+#undef WIDGET
+    W_COUNT, W_ROW, MAX_ROWS=16
+};
+enum { PAGE_SETTINGS=1, PAGE_EDITOR, PAGE_ICONS, PAGE_TEXT, PAGE_LINK, PAGE_PLAY, PAGE_DARK };
+#ifdef __cplusplus
+extern "C" {
+#endif
+// Runs the PAF event loop on the process main thread. A return is a failure.
+typedef void (*NativeFrame)(void *);
+typedef void (*NativeStage)(const char *name,int code);
+int native_run(NativeFrame frame,NativeStage stage);
+void native_page(int page);
+void native_visible(int id, int visible);
+void native_text(int id, const char *label);
+void native_pressed(int id, int pressed);
+void native_mapping(int id, int selected, int held);
+void native_progress(int id, int percent);
+void native_image(int id, int width, int height, const uint32_t *pixels);
+void native_row(int index, const char *key, const char *value);
+// A selection of -1 puts the cursor on the Profiles shortcut below the list.
+void native_list(int count, int selection);
+int native_event(int page);
+#ifdef __cplusplus
+}
+#endif

@@ -3,18 +3,25 @@
 #include "rate.h"
 #include <string.h>
 enum { REAR, FRONT, BOTH, NONE, NINPUT };
-enum { DEAD=4, TIMER, LAYOUT, RATE, LANGUAGE, NROWS };
+enum { DEAD=4, TIMER, LAYOUT, RATE, THEME, LANGUAGE, NROWS };
 enum { ENGLISH, RUSSIAN };
+// CPD5 used 0 for the unverified native renderer. Only a confirmed CPD6
+// selection may start it again without a timed preview.
+enum { VITA_THEME, CLASSIC_THEME, VITA_PREVIEW };
 typedef struct { u8 item[NROWS]; u8 ds,gyro; } Prefs;
-static const Prefs defaults={{REAR,REAR,REAR,REAR,2,0,0,0,ENGLISH},0,0};
+static const Prefs defaults={{REAR,REAR,REAR,REAR,2,0,0,0,CLASSIC_THEME,ENGLISH},0,0};
 // LAYOUT occupies the old screen power row. Keep its CPD1-4 byte for compatibility.
 // The active mapping itself lives in the game bank.
-static const u8 choices[NROWS]={4,4,4,4,5,4,2,3,2};
+static const u8 choices[NROWS]={4,4,4,4,5,4,2,3,2,2};
 static const u8 deadzones[]={0,6,12,18,24};
 static const u8 seconds[]={0,15,30,60};
 static const u32 masks[]={64,128,1024,2048};
 static inline void advance(Prefs *p,int row,int change){
     if(row<0||row>=NROWS||row==LAYOUT)return;
+    if(row==THEME){
+        if(change)p->item[THEME]=p->item[THEME]==CLASSIC_THEME ? VITA_PREVIEW : CLASSIC_THEME;
+        return;
+    }
     int n=choices[row];
     p->item[row]=(p->item[row]+n+change)%n;
 }
@@ -44,20 +51,22 @@ static inline u8 cfg_check(const u8 *buf,int length) {
     return sum;
 }
 static inline void pack_prefs(u8 *out,Prefs p){
-    memcpy(out,"CPD4",4);
+    memcpy(out,"CPD6",4);
     out[4+NROWS]=p.ds;out[5+NROWS]=p.gyro;
     memcpy(out+4,p.item,NROWS);
     out[CFG_SIZE-1]=cfg_check(out,CFG_SIZE-1);
 }
 static inline bool unpack_prefs(Prefs *out,const u8 *data,int n){
     // Older versions had a Russian-only UI. CPD3 added the two profile bytes.
+    bool old_theme=n==CFG_SIZE && !memcmp(data,"CPD5",4);
     int rows;
     const char *magic;
     switch(n){
     case 12: rows=7; magic="CPD1"; break;
     case 13: rows=8; magic="CPD2"; break;
     case 15: rows=8; magic="CPD3"; break;
-    case CFG_SIZE: rows=NROWS; magic="CPD4"; break;
+    case 16: rows=9; magic="CPD4"; break;
+    case CFG_SIZE: rows=NROWS; magic=old_theme ? "CPD5" : "CPD6"; break;
     default: return false;
     }
     if(memcmp(data,magic,4)||data[n-1]!=cfg_check(data,n-1))return false;
@@ -68,8 +77,15 @@ static inline bool unpack_prefs(Prefs *out,const u8 *data,int n){
         if(p.ds>1 || p.gyro>1)return false;
     }
     for(int i=0;i<rows;i++){
-        if(data[4+i]>=choices[i])return false;
-        p.item[i]=data[4+i];
+        // CPD5 inserts Theme just before Language.
+        int row=n==16 && i==8 ? LANGUAGE : i;
+        if(row==THEME && !old_theme && data[4+i]==VITA_PREVIEW) {
+            p.item[THEME]=VITA_PREVIEW;
+            continue;
+        }
+        if(data[4+i]>=choices[row])return false;
+        if(row==THEME && old_theme)continue;
+        p.item[row]=data[4+i];
     }
     *out=p;
     return true;

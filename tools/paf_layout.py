@@ -1,0 +1,140 @@
+"""Compile-time layout for the Vita PAF plugin. All widget IDs are shared with C."""
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
+root = ET.Element("resource", version="0.1", type="normal", id="cropad")
+page = ET.SubElement(ET.SubElement(root, "pagetable"), "page", id="main")
+names = []
+parents = {}
+styles = dict(plane="_common_style_plane_transparent", button="_common_default_style_button",
+              text="_common_default_style_text", list_view="_common_style_list_view_transparent",
+              progressbar="_common_default_style_progressbar")
+
+
+def add(parent, kind, name, x=480, y=272, w=960, h=544, style=None):
+    names.append(name)
+    parents[name] = "W_" + parent.get("id") if parent is not page else "-1"
+    widget = ET.SubElement(parent, kind, style=style or styles[kind], id=name)
+    layout = dict(pos=f"{x-480}, {272-y}", size=f"{w}, {h}")
+    if kind == "text":
+        layout["adjust"] = "2, 2"
+    ET.SubElement(widget, "layout_hint", layout)
+    return widget
+
+
+def text(parent, name, x, y, style=None, edge=0):
+    t = add(parent, "text", name, x, y, 0, 0, style)
+    if edge:
+        # Keep the text pinned to an edge as the locale or value changes.
+        t.find("layout_hint").attrib.update(anchor=f"{edge}, 0")
+
+
+def button(parent, name, x, y, w, h=46):
+    return add(parent, "button", name, x, y, w, h)
+
+
+def image(parent, name, x, y, w=32, h=32):
+    add(parent, "plane", name, x, y, w, h, "surface")
+
+
+add(page, "plane", "background", style="backdrop")
+image(page, "wave", 480, 272, 960, 544)
+menu = add(page, "plane", "menu")
+image(menu, "facekeys", 78, 32, 112, 32)
+text(menu, "heading", 151, 32, "title", 1)
+text(menu, "meta", 936, 32, "secondary", 2)
+# Both viewport edges are on 32px boundaries. Even the longest list fits.
+add(menu, "list_view", "rows", 244, 272, 452, 416)
+image(menu, "diagram", 716, 212, 448, 192)
+for i in range(4):
+    button(menu, f"map{i}", 652+128*(i%2), 176+72*(i//2), 118, 62)
+button(menu, "map4", 564, 87, 116, 42)
+button(menu, "map5", 868, 87, 116, 42)
+text(menu, "hint", 716, 341, "normal")
+text(menu, "detail", 716, 375, "secondary")
+button(menu, "extra", 610, 433, 192)
+button(menu, "aux", 822, 433, 192)
+button(menu, "footer0", 128, 508, 218)
+button(menu, "footer1", 362, 508, 218)
+button(menu, "footer2", 824, 508, 234)
+text(menu, "confirm", 550, 508, "secondary")
+text(menu, "start", 662, 508, "secondary")
+
+icons = add(page, "plane", "picker")
+text(icons, "group", 480, 40)
+for i in range(24):
+    b = button(icons, f"cell{i}", 135+138*(i%6), 114+86*(i//6), 112, 68)
+    image(b, f"art{i}", 480, 272)
+text(icons, "caption", 480, 442)
+for i in range(4):
+    button(icons, f"pick{i}", 129+234*i, 508, 202)
+
+ime = add(page, "plane", "ime")
+text(ime, "prompt", 480, 42)
+text(ime, "draft", 480, 105)
+text(ime, "warning", 480, 155)
+status = add(page, "plane", "status")
+for i, y in enumerate((62, 177, 235, 308, 432)):
+    text(status, f"message{i}", 480, y)
+add(status, "progressbar", "progress", 480, 365, 560, 30)
+button(status, "back", 143, 508, 246)
+button(status, "search", 817, 508, 246)
+
+game = add(page, "plane", "game")
+for i in range(4):
+    x, y = 162+636*(i%2), 99+346*(i//2)
+    button(game, f"zone{i}", x, y, 300, 174)
+    text(game, f"key{i}", x, y-42)
+    image(game, f"symbol{i}", x, y)
+    text(game, f"action{i}", x, y+43)
+for i in range(2):
+    text(game, f"shoulder{i}", 175+610*i, 221)
+    image(game, f"badge{i}", 32+610*i, 221)
+for i, y in enumerate((35, 83, 132, 379)):
+    text(game, f"stat{i}", 480, y)
+image(game, "sticks", 480, 293, 960, 120)
+button(game, "touchpad", 480, 269, 308, 148)
+text(game, "sensor", 480, 302)
+image(game, "fingers", 480, 269, 304, 148)
+button(game, "ps", 396, 446, 136, 42)
+button(game, "click", 564, 446, 136, 42)
+button(game, "blank", 480, 503, 288, 53)
+text(game, "shortcut", 480, 441)
+text(game, "exit", 480, 494)
+add(page, "progressbar", "hold", 480, 530, 920, 24)
+
+templates = ET.SubElement(root, "templatetable")
+for row_id, height in (("row", 41), ("action_row", 56)):
+    template = ET.SubElement(templates, "template", fast_open="1", id=row_id)
+    item = ET.SubElement(template, "list_item", style="_common_style_list_item_transparent", id="item")
+    ET.SubElement(item, "layout_hint", adjust="0, 2", size=f"452, {height}")
+    entry = ET.SubElement(item, "button", style="list_entry", id="entry")
+    ET.SubElement(entry, "layout_hint", size=f"452, {height}")
+    # Separate native labels keep both columns aligned without measuring spaces.
+    for field, edge, inset in (("cursor", 1, 8), ("key", 1, 32), ("value", 2, -18)):
+        t = ET.SubElement(entry, "text", style="normal", id=field)
+        ET.SubElement(t, "layout_hint", align=f"{edge}, 0", anchor=f"{edge}, 0",
+                      adjust="2, 2", size="0, 0", pos=f"{inset}, 0")
+
+table = ET.SubElement(root, "styletable")
+for key, color in (("backdrop", "0.063, 0.078, 0.106, 1"),
+                   ("surface", "1, 1, 1, 1")):
+    plane = ET.SubElement(table, "style_plane", color=color, planeobj="fill", id=key)
+    ET.SubElement(plane, "planeobj", id="fill")
+for name, size, color in (("normal", 21, "1, 1, 1, 1"), ("title", 26, "1, 1, 1, 1"),
+                          ("secondary", 19, "0.76, 0.81, 0.88, 1")):
+    style = ET.SubElement(table, "style_text", textobj="glyphs", id=name)
+    ET.SubElement(style, "textobj", font_size=str(size), color=color,
+                  align_x="1", align_y="1", word_wrap="0", id="glyphs")
+# The list textures and pressed state come from the firmware's common resource.
+row = ET.SubElement(table, "style_button", bg_obj="bg", glow_obj="glow", label_obj="label", id="list_entry")
+ET.SubElement(row, "planeobj", texture0="_common_texture_list_70px", id="bg")
+ET.SubElement(row, "planeobj", texture0="_common_texture_list_glow_70px", id="glow")
+ET.SubElement(row, "textobj", font_size="21", color="1, 1, 1, 1", word_wrap="0",
+              align_x="1", align_y="1", ellipsis="0", emboss="0", id="label")
+for table in ("stringtable", "texturetable", "filetable"):
+    ET.SubElement(root, table)
+assert len(names) == len(set(names))
+ET.indent(root)
+ET.ElementTree(root).write("build/cropad.xml", encoding="utf-8", xml_declaration=True)
+Path("build/widgets.inc").write_text("".join(f"WIDGET({name}, {parents[name]})\n" for name in names))
